@@ -5,7 +5,7 @@ using OpenTK.Graphics.OpenGL;
 namespace Balls4.Backrooms.Rendering;
 
 /// <summary>
-/// GLSL-шейдер: per-pixel освещение + аналитические тени от мяча + normal mapping для пола.
+/// GLSL-шейдер: per-pixel освещение + аналитические тени от мяча + normal mapping для пола + vertex AO.
 /// </summary>
 internal sealed class ShadowShader
 {
@@ -26,6 +26,7 @@ internal sealed class ShadowShader
     private int _uBouncePos;
     private int _uBounceDiffuse;
     private int _uBounceAmbient;
+    private int _uAOStrength;
 
     // Cached GL state (set per frame) — always 15 lights
     private readonly float[] _lightPosBuf = new float[15 * 3];
@@ -39,122 +40,130 @@ internal sealed class ShadowShader
     // Normal map state
     private bool _normalMapActive;
 
-    // Per-light ambient (matches LightingManager: 0.03*f, 0.028*f, 0.02*f)
-    private const float PerLightAmbR = 0.03f;
-    private const float PerLightAmbG = 0.028f;
-    private const float PerLightAmbB = 0.02f;
+    // Per-light ambient (matches LightingManager)
+    private const float PerLightAmbR = 0.008f;
+    private const float PerLightAmbG = 0.007f;
+    private const float PerLightAmbB = 0.005f;
 
     private const int MaxLights = 15;
 
     // ── GLSL source ──────────────────────────────────────────────────────
 
     private const string VertSrc = """
-                                   #version 120
-                                   varying vec3 vWorldPos;
-                                   varying vec3 vNormal;
-                                   varying vec2 vTexCoord;
+#version 120
+varying vec3 vWorldPos;
+varying vec3 vNormal;
+varying vec2 vTexCoord;
+varying float vAO;
 
-                                   void main()
-                                   {
-                                       vWorldPos = gl_Vertex.xyz;
-                                       vNormal = gl_Normal;
-                                       vTexCoord = gl_MultiTexCoord0.xy;
-                                       gl_Position = gl_ModelViewProjectionMatrix * gl_Vertex;
-                                   }
-                                   """;
+void main()
+{
+    vWorldPos = gl_Vertex.xyz;
+    vNormal = gl_Normal;
+    vTexCoord = gl_MultiTexCoord0.xy;
+    vAO = gl_MultiTexCoord0.z;
+    gl_Position = gl_ModelViewProjectionMatrix * gl_Vertex;
+}
+""";
 
     private const string FragSrc = """
-                                   #version 120
-                                   uniform vec3 uLightPos[15];
-                                   uniform vec3 uLightDiffuse[15];
-                                   uniform vec3 uLightAmbient[15];
-                                   uniform vec3 uBallPos;
-                                   uniform float uBallRadius;
-                                   uniform vec3 uAmbient;
-                                   uniform vec3 uTint;
-                                   uniform sampler2D uTexture;
-                                   uniform sampler2D uNormalMap;
-                                   uniform float uNormalStrength;
-                                   uniform vec3 uBouncePos;
-                                   uniform vec3 uBounceDiffuse;
-                                   uniform vec3 uBounceAmbient;
+#version 120
+uniform vec3 uLightPos[15];
+uniform vec3 uLightDiffuse[15];
+uniform vec3 uLightAmbient[15];
+uniform vec3 uBallPos;
+uniform float uBallRadius;
+uniform vec3 uAmbient;
+uniform vec3 uTint;
+uniform sampler2D uTexture;
+uniform sampler2D uNormalMap;
+uniform float uNormalStrength;
+uniform vec3 uBouncePos;
+uniform vec3 uBounceDiffuse;
+uniform vec3 uBounceAmbient;
+uniform float uAOStrength;
 
-                                   varying vec3 vWorldPos;
-                                   varying vec3 vNormal;
-                                   varying vec2 vTexCoord;
+varying vec3 vWorldPos;
+varying vec3 vNormal;
+varying vec2 vTexCoord;
+varying float vAO;
 
-                                   void main()
-                                   {
-                                       vec3 N = normalize(vNormal);
+void main()
+{
+    vec3 N = normalize(vNormal);
 
-                                       // Normal mapping: perturb N by normal map if strength > 0
-                                       if (uNormalStrength > 0.0)
-                                       {
-                                           vec3 nm = texture2D(uNormalMap, vTexCoord).rgb;
-                                           nm = nm * 2.0 - 1.0; // decode from [0,1] to [-1,1]
-                                           // nm is in tangent space (floor tangent = X, bitangent = Z, normal = Y)
-                                           // Floor has N = (0,1,0), tangent = (1,0,0), bitangent = (0,0,1)
-                                           vec3 perturbed = N + nm.x * vec3(1.0, 0.0, 0.0)
-                                               + nm.z * vec3(0.0, 0.0, 1.0)
-                                               + (nm.y - 0.0) * N;
-                                           N = normalize(mix(N, normalize(perturbed), uNormalStrength));
-                                       }
+    // Normal mapping: perturb N by normal map if strength > 0
+    if (uNormalStrength > 0.0)
+    {
+        vec3 nm = texture2D(uNormalMap, vTexCoord).rgb;
+        nm = nm * 2.0 - 1.0; // decode from [0,1] to [-1,1]
+        // nm is in tangent space (floor tangent = X, bitangent = Z, normal = Y)
+        // Floor has N = (0,1,0), tangent = (1,0,0), bitangent = (0,0,1)
+        vec3 perturbed = N + nm.x * vec3(1.0, 0.0, 0.0)
+            + nm.z * vec3(0.0, 0.0, 1.0)
+            + (nm.y - 0.0) * N;
+        N = normalize(mix(N, normalize(perturbed), uNormalStrength));
+    }
 
-                                       // Pass 1: accumulate lit and shadowed contributions separately
-                                       vec3 litDiffuse = vec3(0.0);
-                                       vec3 litAmbient = vec3(0.0);
-                                       vec3 shadowedDiffuse = vec3(0.0);
-                                       float totalI = 0.001;
-                                       float shadowI = 0.0;
+    // Pass 1: accumulate lit and shadowed contributions separately
+    vec3 litDiffuse = vec3(0.0);
+    vec3 litAmbient = vec3(0.0);
+    vec3 shadowedDiffuse = vec3(0.0);
+    float totalI = 0.001;
+    float shadowI = 0.0;
 
-                                       for (int i = 0; i < 15; i++)
-                                       {
-                                           vec3 L = uLightPos[i] - vWorldPos;
-                                           float d = length(L);
-                                           float atten = 1.0 / (1.0 + 0.035 * d + 0.005 * d * d);
+    for (int i = 0; i < 15; i++)
+    {
+        vec3 L = uLightPos[i] - vWorldPos;
+        float d = length(L);
+        float atten = 1.0 / (1.0 + 0.045 * d + 0.008 * d * d);
 
-                                           float diff = max(dot(N, normalize(L)), 0.0);
-                                           float intensity = diff * atten;
+        float diff = max(dot(N, normalize(L)), 0.0);
+        float intensity = diff * atten;
 
-                                           litDiffuse += intensity * uLightDiffuse[i];
-                                           litAmbient += atten * uLightAmbient[i];
-                                           totalI += intensity;
+        litDiffuse += intensity * uLightDiffuse[i];
+        litAmbient += atten * uLightAmbient[i];
+        totalI += intensity;
 
-                                           if (intensity < 0.02) continue;
+        if (intensity < 0.02) continue;
 
-                                           vec3 toFrag = vWorldPos - uLightPos[i];
-                                           vec3 toBall = uBallPos - uLightPos[i];
-                                           float t = dot(toBall, toFrag) / dot(toFrag, toFrag);
-                                           t = clamp(t, 0.0, 1.0);
-                                           vec3 closest = uLightPos[i] + t * toFrag;
-                                           float distToBall = length(closest - uBallPos);
-                                           float shadow = smoothstep(uBallRadius * 0.85, uBallRadius * 1.3, distToBall);
+        vec3 toFrag = vWorldPos - uLightPos[i];
+        vec3 toBall = uBallPos - uLightPos[i];
+        float t = dot(toBall, toFrag) / dot(toFrag, toFrag);
+        t = clamp(t, 0.0, 1.0);
+        vec3 closest = uLightPos[i] + t * toFrag;
+        float distToBall = length(closest - uBallPos);
+        float shadow = smoothstep(uBallRadius * 0.85, uBallRadius * 1.3, distToBall);
 
-                                           shadowedDiffuse += (1.0 - shadow) * intensity * uLightDiffuse[i];
-                                           shadowI += (1.0 - shadow) * intensity;
-                                       }
+        shadowedDiffuse += (1.0 - shadow) * intensity * uLightDiffuse[i];
+        shadowI += (1.0 - shadow) * intensity;
+    }
 
-                                       // Pass 2: washout
-                                       float shadowFactor = shadowI / totalI;
-                                       shadowFactor *= shadowFactor;
+    // Pass 2: washout
+    float shadowFactor = shadowI / totalI;
+    shadowFactor *= shadowFactor;
 
-                                       vec3 color = uAmbient + litDiffuse + litAmbient - shadowedDiffuse * shadowFactor;
-                                       color = max(color, uAmbient * 0.5);
+    vec3 color = uAmbient + litDiffuse + litAmbient - shadowedDiffuse * shadowFactor;
+    color = max(color, uAmbient * 0.5);
 
-                                       // Bounce light from below (LIGHT7)
-                                       {
-                                           vec3 L = uBouncePos - vWorldPos;
-                                           float d = length(L);
-                                           float atten = 1.0 / (1.0 + 0.05 * d + 0.01 * d * d);
-                                           float diff = max(dot(N, normalize(L)), 0.0);
-                                           color += diff * atten * uBounceDiffuse;
-                                           color += atten * uBounceAmbient;
-                                       }
+    // Bounce light from below (LIGHT7)
+    {
+        vec3 L = uBouncePos - vWorldPos;
+        float d = length(L);
+        float atten = 1.0 / (1.0 + 0.07 * d + 0.015 * d * d);
+        float diff = max(dot(N, normalize(L)), 0.0);
+        color += diff * atten * uBounceDiffuse;
+        color += atten * uBounceAmbient;
+    }
 
-                                       vec4 tex = texture2D(uTexture, vTexCoord);
-                                       gl_FragColor = vec4(color * uTint * tex.rgb, 1.0);
-                                   }
-                                   """;
+    vec4 tex = texture2D(uTexture, vTexCoord);
+
+    // Vertex AO: darken corners/near walls
+    color *= mix(1.0, vAO, uAOStrength);
+
+    gl_FragColor = vec4(color * uTint * tex.rgb, 1.0);
+}
+""";
 
     // ── Compile & link ──────────────────────────────────────────────────
 
@@ -207,9 +216,10 @@ internal sealed class ShadowShader
         _uBouncePos = GL.GetUniformLocation(_program, "uBouncePos");
         _uBounceDiffuse = GL.GetUniformLocation(_program, "uBounceDiffuse");
         _uBounceAmbient = GL.GetUniformLocation(_program, "uBounceAmbient");
+        _uAOStrength = GL.GetUniformLocation(_program, "uAOStrength");
 
         Console.WriteLine(
-            $"[ShadowShader] linked={_program} pos={_uLightPos} diff={_uLightDiffuse} amb={_uLightAmbient} ball={_uBallPos} radius={_uBallRadius} ambient={_uAmbient} tex={_uTexture} normalMap={_uNormalMap} normalStr={_uNormalStrength} tint={_uTint} bounce={_uBouncePos}");
+            $"[ShadowShader] linked={_program} pos={_uLightPos} diff={_uLightDiffuse} amb={_uLightAmbient} ball={_uBallPos} radius={_uBallRadius} ambient={_uAmbient} tex={_uTexture} normalMap={_uNormalMap} normalStr={_uNormalStrength} tint={_uTint} bounce={_uBouncePos} ao={_uAOStrength}");
 
         _ready = true;
     }
@@ -340,7 +350,7 @@ internal sealed class ShadowShader
         GL.Uniform1(_uBallRadius, ballRadius);
 
         // Global ambient
-        GL.Uniform3(_uAmbient, 0.02f, 0.018f, 0.012f);
+        GL.Uniform3(_uAmbient, 0.008f, 0.007f, 0.005f);
 
         GL.Uniform1(_uTexture, 0);
         GL.Uniform1(_uNormalMap, 1);
@@ -350,8 +360,11 @@ internal sealed class ShadowShader
 
         // Bounce light from below (LIGHT7)
         GL.Uniform3(_uBouncePos, 0f, -12f, 0f);
-        GL.Uniform3(_uBounceDiffuse, 0.08f, 0.10f, 0.06f);
-        GL.Uniform3(_uBounceAmbient, 0.01f, 0.015f, 0.01f);
+        GL.Uniform3(_uBounceDiffuse, 0.04f, 0.05f, 0.03f);
+        GL.Uniform3(_uBounceAmbient, 0.006f, 0.008f, 0.005f);
+
+        // Vertex AO strength
+        GL.Uniform1(_uAOStrength, 0.75f);
 
         GL.Disable(EnableCap.Lighting);
         GL.Disable(EnableCap.ColorMaterial);

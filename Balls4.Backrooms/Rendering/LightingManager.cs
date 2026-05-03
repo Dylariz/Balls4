@@ -21,9 +21,9 @@ internal sealed class LightingManager
     private readonly float[] _position = new float[4];
     private readonly float[] _black = [0f, 0f, 0f, 1f];
     private readonly float[] _specular = [0.3f, 0.28f, 0.2f, 1f];
-    private readonly float[] _globalAmbient = [0.035f, 0.032f, 0.024f, 1f];
-    private readonly float[] _l7Diffuse = [0.12f, 0.14f, 0.09f, 1f];
-    private readonly float[] _l7Ambient = [0.02f, 0.025f, 0.018f, 1f];
+    private readonly float[] _globalAmbient = [0.012f, 0.011f, 0.008f, 1f];
+    private readonly float[] _l7Diffuse = [0.04f, 0.05f, 0.03f, 1f];
+    private readonly float[] _l7Ambient = [0.006f, 0.008f, 0.005f, 1f];
     private readonly float[] _l7Pos = [0f, -12f, 0f, 1f];
 
     public void Initialize()
@@ -94,9 +94,9 @@ internal sealed class LightingManager
                 _diffuse[0] = 0.85f * f;
                 _diffuse[1] = 0.80f * f;
                 _diffuse[2] = 0.62f * f;
-                _ambient[0] = 0.025f * f;
-                _ambient[1] = 0.022f * f;
-                _ambient[2] = 0.016f * f;
+                _ambient[0] = 0.008f * f;
+                _ambient[1] = 0.007f * f;
+                _ambient[2] = 0.005f * f;
                 _position[0] = lx;
                 _position[1] = ly;
                 _position[2] = lz;
@@ -104,8 +104,8 @@ internal sealed class LightingManager
                 GL.Light(light, LightParameter.Diffuse, _diffuse);
                 GL.Light(light, LightParameter.Ambient, _ambient);
                 GL.Light(light, LightParameter.ConstantAttenuation, 1.0f);
-                GL.Light(light, LightParameter.LinearAttenuation, 0.035f);
-                GL.Light(light, LightParameter.QuadraticAttenuation, 0.005f);
+                GL.Light(light, LightParameter.LinearAttenuation, 0.045f);
+                GL.Light(light, LightParameter.QuadraticAttenuation, 0.008f);
                 GL.Light(light, LightParameter.Position, _position);
             }
             else
@@ -118,8 +118,8 @@ internal sealed class LightingManager
         GL.Light(LightName.Light7, LightParameter.Diffuse, _l7Diffuse);
         GL.Light(LightName.Light7, LightParameter.Ambient, _l7Ambient);
         GL.Light(LightName.Light7, LightParameter.ConstantAttenuation, 1.0f);
-        GL.Light(LightName.Light7, LightParameter.LinearAttenuation, 0.05f);
-        GL.Light(LightName.Light7, LightParameter.QuadraticAttenuation, 0.01f);
+        GL.Light(LightName.Light7, LightParameter.LinearAttenuation, 0.07f);
+        GL.Light(LightName.Light7, LightParameter.QuadraticAttenuation, 0.015f);
         GL.Light(LightName.Light7, LightParameter.Position, _l7Pos);
     }
 }

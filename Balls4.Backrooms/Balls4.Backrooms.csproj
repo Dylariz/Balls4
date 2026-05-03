@@ -8,6 +8,17 @@
     <Nullable>enable</Nullable>
     <PackageId>Balls4.Backrooms</PackageId>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>Balls4</AssemblyName>
+    <ApplicationIcon>backrooms.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <SelfContained>true</SelfContained>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
+    <PublishTrimmed>false</PublishTrimmed>
   </PropertyGroup>
 
   <ItemGroup>

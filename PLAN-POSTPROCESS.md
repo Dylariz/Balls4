@@ -4,6 +4,16 @@
 
 Рендерим сцену в FBO (текстуру), затем рисуем полноэкранный квад GLSL-шейдером с 6 эффектами. Red tint из HorrorScene переезжает в шейдер как uniform.
 
+## Важно: зависимости от PLAN-AO-DETESS
+
+Постпроцесс выполняется **ПОСЛЕ** PLAN-AO-DETESS. Ключевые изменения, которые AO-план вносит и которые здесь учтены:
+
+1. **Vertex format 8→9 floats** (stride 32→36): AO-план добавляет `ao` как 9-й float, packing через `gl_MultiTexCoord0.z`. Структура VBO: `pos(3)+normal(3)+tc+ao(1) = 36 bytes`. Постпроцесс не трогает VBO — рендерит сцену в FBO как есть.
+2. **TexCoordPointer(3, Float, 36, 24)**: AO-план меняет TexCoordPointer на 3 компонента. Постпроцесс работает поверх FBO-текстуры — не влияет.
+3. **ShadowShader vertex shader** содержит `vAO = gl_MultiTexCoord0.z` + fragment shader `color *= mix(1.0, vAO, uAOStrength)`. Эти шейдерные изменения — внутри Pass 1 (рендер сцены в FBO), постпроцесс-шейдер — отдельный Pass 2. Не конфликтуют.
+4. **Ambient/bounce константы снижены**: AO-план (шаг 1) снизит global ambient, per-light ambient, bounce. Постпроцесс получает уже тёмную сцену — green/cold tint можно сделать слабее (иначе слишком темно).
+5. **HorrorScene.Render**: AO-план НЕ меняет Render. Постпроцесс ПОЛНОСТЬЮ переписывает Render (Pass 1 в FBO + Pass 2 постпроцесс). → **Единственный конфликт** — оба плана затрагивают HorrorScene.Render, но AO-план его не трогает фактически, значит постпроцесс-план актуален как есть.
+
 ## Эффекты (6 шт, без scanlines — по запросу)
 
 | # | Эффект | Описание | Страшность |
@@ -25,7 +35,7 @@
 
 ## Файлы
 
-### 1. PostProcessShader.cs (новый файл) — `DZ/Rendering/PostProcessShader.cs`
+### 1. PostProcessShader.cs (новый файл) — `Balls4.Backrooms/Rendering/PostProcessShader.cs`
 
 По паттерну ShadowShader — compile, link, uniforms. OpenTK API (`GL.CreateShader`, `GL.Uniform*`, и т.д.), никаких `OpenGL gl` параметров.
 
@@ -43,11 +53,11 @@ void main()
 **Fragment shader (GLSL 120):**
 ```glsl
 #version 120
-uniform sampler2D uTexture;      // FBO-текстура сцены
-uniform vec2 uResolution;        // ширина, высота в пикселях
-uniform float uTime;             // _time из HorrorScene
-uniform float uEntityProximity;  // 0..1 — близость/опасность entity
-uniform float uRedTint;          // 0..0.3 — красный оверлей при charge
+uniform sampler2D uTexture;       // FBO-текстура сцены
+uniform vec2 uResolution;         // ширина, высота в пикселях
+uniform float uTime;              // _time из HorrorScene
+uniform float uEntityProximity;   // 0..1 — близость/опасность entity
+uniform float uRedTint;           // 0..0.3 — красный оверлей при charge
 
 varying vec2 vTexCoord;
 
@@ -101,9 +111,12 @@ void main()
     color += grain * grainStr;
 
     // ── 4. Cold/green tint ────────────────────────────────
-    color.r *= 0.92;
+    // NOTE: после PLAN-AO-DETESS шага 1 сцена уже тёмная.
+    // Тинт ослаблен относительно оригинала (0.92→0.96, 0.85→0.92),
+    // иначе в сочетании с низким ambient сцена станет слишком тёмной.
+    color.r *= 0.96;
     color.g *= 0.98;
-    color.b *= 0.85;
+    color.b *= 0.92;
 
     // ── 1. Vignette ───────────────────────────────────────
     float vigRadius = 0.55 - uEntityProximity * 0.2;
@@ -130,21 +143,23 @@ void main()
 
 **API:**
 ```csharp
-void Initialize()                       // компиляция шейдера
+void Initialize()   // компиляция шейдера
 bool Ready { get; }
 void Begin(float time, float entityProximity, float redTint, int width, int height)  // UseProgram + set uniforms
-void End()                              // UseProgram(0)
+void End()           // UseProgram(0)
 ```
 
 ### 2. HorrorScene.cs — интеграция FBO + постпроцесс
 
+**Путь**: `Balls4.Backrooms/Scene/HorrorScene.cs`
+
 #### Новые поля:
 ```csharp
 private readonly PostProcessShader _postProcess = new();
-private int _fbo;                      // framebuffer object (OpenTK: int, не uint)
-private int _fboColorTexture;          // цветовая текстура FBO
-private int _fboDepthRb;               // depth renderbuffer
-private int _fboWidth, _fboHeight;     // текущий размер FBO (0 = не создан)
+private int _fbo;                // framebuffer object (OpenTK: int, не uint)
+private int _fboColorTexture;    // цветовая текстура FBO
+private int _fboDepthRb;         // depth renderbuffer
+private int _fboWidth, _fboHeight; // текущий размер FBO (0 = не создан)
 ```
 
 #### Initialize — после `_shadowShader.Initialize()`:
@@ -226,6 +241,8 @@ private void DisposeFBO()
 
 #### Render — переписать:
 
+**Важно**: рендер сцены в FBO включает в себя tudo что уже есть (shadow shader с AO, уровень, мяч, хоррор). Постпроцесс — это просто ещё один pass поверх.
+
 ```csharp
 public void Render()
 {
@@ -297,7 +314,7 @@ public void Render()
     GL.PushMatrix();
     GL.LoadIdentity();
 
-    GL.Color3(1f, 1f, 1f);  // белый — не затемнять текстуру
+    GL.Color3(1f, 1f, 1f); // белый — не затемнять текстуру
     GL.Begin(PrimitiveType.Quads);
     GL.TexCoord2(0f, 0f); GL.Vertex3(0f, 0f, 0f);
     GL.TexCoord2(1f, 0f); GL.Vertex3(1f, 0f, 0f);
@@ -327,6 +344,8 @@ public void Render()
 
 ### 3. HorrorSpawner.cs — добавить свойство EntityProximity
 
+**Путь**: `Balls4.Backrooms/Horror/HorrorSpawner.cs`
+
 ```csharp
 public float EntityProximity
 {
@@ -346,7 +365,7 @@ public float EntityProximity
 
 ### 4. Удалить red overlay quad из HorrorScene.Render
 
-Текущий блок `if (_spawner.WantsScreenTint)` с `GL.Color4(1f, 0f, 0f, alpha)` + ortho quad — удалить. Red tint теперь через uniform `uRedTint` в шейдере.
+Текущий блок `if (_spawner.WantsScreenTint)` строки 209–235 — удалить. Red tint теперь через uniform `uRedTint` в шейдере.
 
 ## Порядок выполнения
 
@@ -357,8 +376,9 @@ public float EntityProximity
 
 ## Риски и компромиссы
 
-- **FBO через OpenTK** — `GL.GenFramebuffer`, `GL.FramebufferTexture2D`, etc. — всё есть в OpenTK 4.x. Не нужен кастомный P/Invoke (GLEx больше не существует — проект на OpenTK)
+- **FBO через OpenTK** — `GL.GenFramebuffer`, `GL.FramebufferTexture2D`, etc. — всё есть в OpenTK 4.x. Не нужен кастомный P/Invoke
 - **Depth renderbuffer** — `GL.GenRenderbuffer`, `GL.RenderbufferStorage`, `GL.FramebufferRenderbuffer` — всё нативно в OpenTK
 - **Производительность** — один fullscreen pass ~0.1ms на современных GPU. Заметного влияния нет
 - **Barrel distortion** — UV может выйти за [0,1], обязателen clamp-to-edge на текстуре FBO (указан в CreateFBO)
 - **Viewport размеры** — берём через `GL.GetInteger(GetPName.Viewport)` в Render, не из glControl (HorrorScene не имеет ссылки на glControl)
+- **Cold/green tint ослаблен** — после AO-плана (шаг 1) сцена уже тёмная. Сильный green tint поверх = слишком темно. Коэффициенты: `r*=0.96, g*=0.98, b*=0.92` вместо `0.92, 0.98, 0.85`
