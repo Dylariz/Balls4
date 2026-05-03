@@ -307,7 +307,7 @@ void main()
         GL.Uniform3(_uLightPos, MaxLights, _lightPosBuf);
 
         // Diffuse
-        float rD = 0.85f * flicker, gD = 0.80f * flicker, bD = 0.62f * flicker;
+        float rD = 1.05f * flicker, gD = 1.00f * flicker, bD = 0.78f * flicker;
         for (int i = 0; i < MaxLights; i++)
         {
             if (i < pick)

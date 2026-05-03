@@ -22,6 +22,14 @@ internal sealed class HorrorScene
     private readonly BallRenderer _ballRdr = new();
     private readonly HorrorSpawner _spawner = new();
     private readonly ShadowShader _shadowShader = new();
+    private readonly PostProcessShader _postProcess = new();
+
+    // ── FBO ──────────────────────────────────────────────────────────────────
+
+    private int _fbo;
+    private int _fboColorTexture;
+    private int _fboDepthRb;
+    private int _fboWidth, _fboHeight;
 
     // ── Время ─────────────────────────────────────────────────────────────────
 
@@ -44,6 +52,7 @@ internal sealed class HorrorScene
         ConfigureGl();
         _lighting.Initialize();
         _shadowShader.Initialize();
+        _postProcess.Initialize();
         LoadTextures();
         WireCollisions();
         LoadModel();
@@ -161,23 +170,27 @@ internal sealed class HorrorScene
 
     public void Render()
     {
+        var vp = new int[4];
+        GL.GetInteger(GetPName.Viewport, vp);
+        int vpW = vp[2], vpH = vp[3];
+
+        // ── Pass 1: рендер сцены в FBO ──────────────────────────────
+        ResizeFBO(vpW, vpH);
+        GL.BindFramebuffer(FramebufferTarget.Framebuffer, _fbo);
+
         GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
         GL.LoadIdentity();
 
-        // Обновить чанки вокруг мяча и перекомпилировать новые
         _level.Update(_ball.X, _ball.Z);
         _cachedLightPositions = _level.GetLightPositions();
         _lighting.AllLightPositions = _cachedLightPositions;
 
-        // Камера орбитирует вокруг мяча
         float ceilY = _level.GetCeilingY(_ball.X, _ball.Y, _ball.Z);
         _camera.Apply(_ball.X, _ball.Y, _ball.Z,
             (x, y, z) => _level.IsInsideLevel(x, y, z), ceilY);
 
-        // Источники света — ближайшие к камере лампы получают слоты GL_LIGHT0..6
         _lighting.Update(_time, _camera.EyeX, _camera.EyeY, _camera.EyeZ);
 
-        // GLSL shadow shader: per-pixel lighting + analytical ball shadows
         int lightCount = _cachedLightPositions.Length / 4;
         float flicker = 0.88f + 0.12f * MathF.Sin(_time * 11.7f) * MathF.Sin(_time * 3.3f);
 
@@ -189,57 +202,131 @@ internal sealed class HorrorScene
                 _camera.EyeX, _camera.EyeY, _camera.EyeZ);
         }
 
-        // Уровень комнат и коридоров (culling отключается внутри BackroomsLevel)
         _level.Draw(_shadowShader.Ready ? _shadowShader : null);
 
         if (_shadowShader.Ready)
             _shadowShader.End();
 
-        // Светильники — fixed pipeline (emissive material)
         _level.DrawLights();
 
-        // Мяч (culling включён)
         GL.Enable(EnableCap.CullFace);
         _ballRdr.Draw(_ball);
 
-        // Хоррор-сущность (billboard нужен eye position)
         _spawner.Draw(_time, _camera.EyeX, _camera.EyeZ);
 
-        // Красный оверлей при заряде
-        if (_spawner.WantsScreenTint)
-        {
-            float alpha = _spawner.ScreenTintAlpha;
-            GL.Disable(EnableCap.DepthTest);
-            GL.Disable(EnableCap.Lighting);
-            GL.Disable(EnableCap.Texture2D);
-            GL.MatrixMode(MatrixMode.Projection);
-            GL.PushMatrix();
-            GL.LoadIdentity();
-            GL.Ortho(0, 1, 0, 1, -1, 1);
-            GL.MatrixMode(MatrixMode.Modelview);
-            GL.PushMatrix();
-            GL.LoadIdentity();
-            GL.Color4(1f, 0f, 0f, alpha);
-            GL.Begin(PrimitiveType.Quads);
-            GL.Vertex3(0f, 0f, 0f);
-            GL.Vertex3(1f, 0f, 0f);
-            GL.Vertex3(1f, 1f, 0f);
-            GL.Vertex3(0f, 1f, 0f);
-            GL.End();
-            GL.PopMatrix();
-            GL.MatrixMode(MatrixMode.Projection);
-            GL.PopMatrix();
-            GL.MatrixMode(MatrixMode.Modelview);
-            GL.Enable(EnableCap.DepthTest);
-            GL.Enable(EnableCap.Lighting);
-        }
+        // ── Pass 2: постпроцесс на экран ────────────────────────────
+        GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
 
-        // Jumpscare overlay (рисуется последним — поверх всего)
+        float entityProximity = _spawner.EntityProximity;
+        float redTint = _spawner.WantsScreenTint ? _spawner.ScreenTintAlpha : 0f;
+
+        GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
+        GL.Disable(EnableCap.DepthTest);
+        GL.Disable(EnableCap.Lighting);
+        GL.Disable(EnableCap.CullFace);
+
+        GL.Enable(EnableCap.Texture2D);
+        GL.BindTexture(TextureTarget.Texture2D, _fboColorTexture);
+
+        if (_postProcess.Ready)
+            _postProcess.Begin(_time, entityProximity, redTint, vpW, vpH);
+
+        GL.MatrixMode(MatrixMode.Projection);
+        GL.PushMatrix();
+        GL.LoadIdentity();
+        GL.Ortho(0, 1, 0, 1, -1, 1);
+        GL.MatrixMode(MatrixMode.Modelview);
+        GL.PushMatrix();
+        GL.LoadIdentity();
+
+        GL.Color3(1f, 1f, 1f);
+        GL.Begin(PrimitiveType.Quads);
+        GL.TexCoord2(0f, 0f); GL.Vertex3(0f, 0f, 0f);
+        GL.TexCoord2(1f, 0f); GL.Vertex3(1f, 0f, 0f);
+        GL.TexCoord2(1f, 1f); GL.Vertex3(1f, 1f, 0f);
+        GL.TexCoord2(0f, 1f); GL.Vertex3(0f, 1f, 0f);
+        GL.End();
+
+        GL.PopMatrix();
+        GL.MatrixMode(MatrixMode.Projection);
+        GL.PopMatrix();
+        GL.MatrixMode(MatrixMode.Modelview);
+
+        if (_postProcess.Ready)
+            _postProcess.End();
+
+        GL.BindTexture(TextureTarget.Texture2D, 0);
+        GL.Disable(EnableCap.Texture2D);
+        GL.Enable(EnableCap.DepthTest);
+        GL.Enable(EnableCap.Lighting);
+        GL.Enable(EnableCap.CullFace);
+
+        // Jumpscare overlay (поверх постпроцесса)
         if (_spawner.WantsJumpscare)
             _spawner.DrawJumpscareOverlay(_time);
     }
 
     // ── Ввод ──────────────────────────────────────────────────────────────────
+
+    // ── FBO management ──────────────────────────────────────────────────────
+
+    private void CreateFBO(int w, int h)
+    {
+        _fboWidth = w;
+        _fboHeight = h;
+
+        _fboColorTexture = GL.GenTexture();
+        GL.BindTexture(TextureTarget.Texture2D, _fboColorTexture);
+        GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.Rgba8, w, h, 0,
+            PixelFormat.Rgba, PixelType.UnsignedByte, IntPtr.Zero);
+        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Linear);
+        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
+        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapS, (int)TextureWrapMode.ClampToEdge);
+        GL.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureWrapT, (int)TextureWrapMode.ClampToEdge);
+        GL.BindTexture(TextureTarget.Texture2D, 0);
+
+        _fboDepthRb = GL.GenRenderbuffer();
+        GL.BindRenderbuffer(RenderbufferTarget.Renderbuffer, _fboDepthRb);
+        GL.RenderbufferStorage(RenderbufferTarget.Renderbuffer, RenderbufferStorage.DepthComponent24, w, h);
+        GL.BindRenderbuffer(RenderbufferTarget.Renderbuffer, 0);
+
+        _fbo = GL.GenFramebuffer();
+        GL.BindFramebuffer(FramebufferTarget.Framebuffer, _fbo);
+        GL.FramebufferTexture2D(FramebufferTarget.Framebuffer, FramebufferAttachment.ColorAttachment0,
+            TextureTarget.Texture2D, _fboColorTexture, 0);
+        GL.FramebufferRenderbuffer(FramebufferTarget.Framebuffer, FramebufferAttachment.DepthAttachment,
+            RenderbufferTarget.Renderbuffer, _fboDepthRb);
+
+        var status = GL.CheckFramebufferStatus(FramebufferTarget.Framebuffer);
+        if (status != FramebufferErrorCode.FramebufferComplete)
+            Debug.Fail($"FBO incomplete: {status}");
+
+        GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
+    }
+
+    private void ResizeFBO(int w, int h)
+    {
+        if (w == _fboWidth && h == _fboHeight) return;
+
+        if (_fbo != 0)
+        {
+            GL.DeleteFramebuffer(_fbo);
+            GL.DeleteTexture(_fboColorTexture);
+            GL.DeleteRenderbuffer(_fboDepthRb);
+        }
+        CreateFBO(w, h);
+    }
+
+    private void DisposeFBO()
+    {
+        if (_fbo != 0)
+        {
+            GL.DeleteFramebuffer(_fbo);
+            GL.DeleteTexture(_fboColorTexture);
+            GL.DeleteRenderbuffer(_fboDepthRb);
+            _fbo = 0;
+        }
+    }
 
     public void HandleKeyDown(KeyEventArgs e)
     {
@@ -304,10 +391,6 @@ internal sealed class HorrorScene
                 }
 
                 break;
-            case Keys.R:
-                RespawnBall();
-                _camera.Reset();
-                break;
         }
     }
 
@@ -318,7 +401,7 @@ internal sealed class HorrorScene
 
     // ── Заголовок ─────────────────────────────────────────────────────────────
 
-    public string TitleInfo = "Backrooms | WASD — катить Space — пинок R — возврат";
+    public string TitleInfo = "Backrooms | WASD — катить Space — пинок";
 
     // ── Подключение коллизий к много-комнатному уровню ────────────────────────
 

@@ -2,7 +2,7 @@
 
 Проект ДЗ по компьютерной геометрии (вариант 9). Интерактивная 3D-сцена «Backrooms» — бесконечное процедурно генерируемое лиминальное пространство с физическим мячиком и хоррор-сущностью.
 
-**Продуктовое описание фич** — в [FEATURES.md](FEATURES.md). При добавлении фичи — описать её там.
+**Продуктовое описание фич** — в [FEATURES.md](FEATURES.md). При добавлении фичи — описать её там!
 
 ---
 
@@ -20,7 +20,7 @@ dotnet run --project DZ
 
 - .NET 10.0-windows + WinForms
 - OpenTK 4.9.4 + GLControl 4.0.2
-- OpenGL 3.2 Compatibility profile
+- OpenGL 4.6 Compatibility profile
 
 ## Управление
 
@@ -30,7 +30,6 @@ dotnet run --project DZ
 | Колесо | Зум |
 | WASD | Толчок мяча по направлению камеры |
 | Space | Пинок мяча (55° от нормали поверхности) |
-| R | Респаун мяча + сброс камеры |
 | F11 | Полноэкранный режим |
 
 ---
@@ -63,7 +62,7 @@ HorrorScene — координатор сцены (MainForm знает толь�
 DZ/
   Program.cs              — Entry point
   MainForm.cs             — Тонкая оболочка: GL-events, input, fullscreen
-  MainForm.Designer.cs    — GLControl (OpenGL 3.2 Compatibility)
+  MainForm.Designer.cs    — GLControl (OpenGL 4.6 Compatibility)
   World.cs                — Глобальные константы (физика, геометрия мяча)
   Camera.cs               — Камера: орбита, wall-clamp, ForceLookAt
   ObjModel.cs             — OBJ loader + vertex-clustering decimation + smooth normals

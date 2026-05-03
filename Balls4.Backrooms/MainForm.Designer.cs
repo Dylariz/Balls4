@@ -17,7 +17,7 @@ namespace Balls4.Backrooms
    this.glControl = new OpenTK.GLControl.GLControl(new OpenTK.GLControl.GLControlSettings
    {
     Profile = OpenTK.Windowing.Common.ContextProfile.Compatability,
-    APIVersion = new Version(3, 2),
+    APIVersion = new Version(4, 6),
     Flags = OpenTK.Windowing.Common.ContextFlags.Default,
    });
    this.SuspendLayout();

@@ -21,7 +21,7 @@ internal sealed class HorrorSpawner
     private bool _guaranteedRespawn;
 
     private const float MaxSpawnDist = 15000f;
-    private const float BaseSpawnChance = 0.15f;
+    private const float BaseSpawnChance = 0.1f;
     private const float MaxSpawnChance = 0.5f;
 
     // Минимальная высота помещения для спавна монстра (~4.1м рост + запас)
@@ -49,6 +49,21 @@ internal sealed class HorrorSpawner
             if (_entity is { State: HorrorEntity.HorrorState.Charging })
                 return Math.Clamp(_entity.ChargeTimer / _entity.ChargeDuration, 0f, 1f) * 0.3f;
             return 0f;
+        }
+    }
+
+    public float EntityProximity
+    {
+        get
+        {
+            if (_entity == null || !_entity.IsActive) return 0f;
+            return _entity.State switch
+            {
+                HorrorEntity.HorrorState.Idle => 0.15f,
+                HorrorEntity.HorrorState.Watched => 0.4f,
+                HorrorEntity.HorrorState.Charging => Math.Clamp(_entity.ChargeTimer / _entity.ChargeDuration, 0f, 1f),
+                _ => 0f
+            };
         }
     }
 
