@@ -14,6 +14,8 @@ public partial class MainForm : Form
     private bool _cursorCaptured;
     private bool _fullscreen;
 
+    private Matrix4 _projMatrix;
+
     public MainForm()
     {
         InitializeComponent();
@@ -145,16 +147,15 @@ public partial class MainForm : Form
         float aspect = (float)w / h;
 
         GL.Viewport(0, 0, w, h);
-        GL.MatrixMode(MatrixMode.Projection);
-        GL.LoadIdentity();
-        var proj = Matrix4.CreatePerspectiveFieldOfView(
+
+        _projMatrix = Matrix4.CreatePerspectiveFieldOfView(
             MathHelper.DegreesToRadians(65f), aspect, 0.1f, 2000f);
-        GL.MultMatrix(ref proj);
-        GL.MatrixMode(MatrixMode.Modelview);
+
     }
 
     private void OnGLControlPaint(object? sender, PaintEventArgs e)
     {
+        _scene.BeginFrame(_projMatrix);
         _scene.Update();
         _scene.Render();
         glControl.SwapBuffers();

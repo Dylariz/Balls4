@@ -1,18 +1,20 @@
-using System.Diagnostics;
 using Balls4.Backrooms.Textures;
 using OpenTK.Graphics.OpenGL;
+using OpenTK.Mathematics;
 
 namespace Balls4.Backrooms.Rendering;
 
 /// <summary>
-/// GLSL-шейдер: per-pixel освещение + аналитические тени от мяча + normal mapping для пола + vertex AO.
+/// GLSL 460 core: per-pixel освещение + аналитические тени от мяча + normal mapping + vertex AO.
 /// </summary>
 internal sealed class ShadowShader
 {
     private int _program;
     private bool _ready;
 
-    // Uniform locations
+    private int _uProj;
+    private int _uView;
+    private int _uModel;
     private int _uLightPos;
     private int _uLightDiffuse;
     private int _uLightAmbient;
@@ -28,46 +30,49 @@ internal sealed class ShadowShader
     private int _uBounceAmbient;
     private int _uAOStrength;
 
-    // Cached GL state (set per frame) — always 15 lights
     private readonly float[] _lightPosBuf = new float[15 * 3];
     private readonly float[] _lightDiffBuf = new float[15 * 3];
     private readonly float[] _lightAmbBuf = new float[15 * 3];
 
-    // Sort buffers — grow only
     private int[] _sortOrder = [];
     private float[] _sortDists = [];
 
-    // Normal map state
     private bool _normalMapActive;
 
-    // Per-light ambient (matches LightingManager)
     private const float PerLightAmbR = 0.008f;
     private const float PerLightAmbG = 0.007f;
     private const float PerLightAmbB = 0.005f;
 
     private const int MaxLights = 15;
 
-    // ── GLSL source ──────────────────────────────────────────────────────
-
     private const string VertSrc = """
-#version 120
-varying vec3 vWorldPos;
-varying vec3 vNormal;
-varying vec2 vTexCoord;
-varying float vAO;
+#version 460 core
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec3 aNormal;
+layout(location = 2) in vec3 aTexCoordAO;
+
+uniform mat4 uProj;
+uniform mat4 uView;
+uniform mat4 uModel;
+
+out vec3 vWorldPos;
+out vec3 vNormal;
+out vec2 vTexCoord;
+out float vAO;
 
 void main()
 {
-    vWorldPos = gl_Vertex.xyz;
-    vNormal = gl_Normal;
-    vTexCoord = gl_MultiTexCoord0.xy;
-    vAO = gl_MultiTexCoord0.z;
-    gl_Position = gl_ModelViewProjectionMatrix * gl_Vertex;
+    vec4 worldPos = uModel * vec4(aPos, 1.0);
+    vWorldPos = worldPos.xyz;
+    vNormal = mat3(uModel) * aNormal;
+    vTexCoord = aTexCoordAO.xy;
+    vAO = aTexCoordAO.z;
+    gl_Position = uProj * uView * worldPos;
 }
 """;
 
     private const string FragSrc = """
-#version 120
+#version 460 core
 uniform vec3 uLightPos[15];
 uniform vec3 uLightDiffuse[15];
 uniform vec3 uLightAmbient[15];
@@ -83,29 +88,27 @@ uniform vec3 uBounceDiffuse;
 uniform vec3 uBounceAmbient;
 uniform float uAOStrength;
 
-varying vec3 vWorldPos;
-varying vec3 vNormal;
-varying vec2 vTexCoord;
-varying float vAO;
+in vec3 vWorldPos;
+in vec3 vNormal;
+in vec2 vTexCoord;
+in float vAO;
+
+out vec4 FragColor;
 
 void main()
 {
     vec3 N = normalize(vNormal);
 
-    // Normal mapping: perturb N by normal map if strength > 0
     if (uNormalStrength > 0.0)
     {
-        vec3 nm = texture2D(uNormalMap, vTexCoord).rgb;
-        nm = nm * 2.0 - 1.0; // decode from [0,1] to [-1,1]
-        // nm is in tangent space (floor tangent = X, bitangent = Z, normal = Y)
-        // Floor has N = (0,1,0), tangent = (1,0,0), bitangent = (0,0,1)
+        vec3 nm = texture(uNormalMap, vTexCoord).rgb;
+        nm = nm * 2.0 - 1.0;
         vec3 perturbed = N + nm.x * vec3(1.0, 0.0, 0.0)
             + nm.z * vec3(0.0, 0.0, 1.0)
             + (nm.y - 0.0) * N;
         N = normalize(mix(N, normalize(perturbed), uNormalStrength));
     }
 
-    // Pass 1: accumulate lit and shadowed contributions separately
     vec3 litDiffuse = vec3(0.0);
     vec3 litAmbient = vec3(0.0);
     vec3 shadowedDiffuse = vec3(0.0);
@@ -139,14 +142,12 @@ void main()
         shadowI += (1.0 - shadow) * intensity;
     }
 
-    // Pass 2: washout
     float shadowFactor = shadowI / totalI;
     shadowFactor *= shadowFactor;
 
     vec3 color = uAmbient + litDiffuse + litAmbient - shadowedDiffuse * shadowFactor;
     color = max(color, uAmbient * 0.5);
 
-    // Bounce light from below (LIGHT7)
     {
         vec3 L = uBouncePos - vWorldPos;
         float d = length(L);
@@ -156,53 +157,31 @@ void main()
         color += atten * uBounceAmbient;
     }
 
-    vec4 tex = texture2D(uTexture, vTexCoord);
+    vec4 tex = texture(uTexture, vTexCoord);
 
-    // Vertex AO: darken corners/near walls
     color *= mix(1.0, vAO, uAOStrength);
 
-    gl_FragColor = vec4(color * uTint * tex.rgb, 1.0);
+    FragColor = vec4(color * uTint * tex.rgb, 1.0);
 }
 """;
-
-    // ── Compile & link ──────────────────────────────────────────────────
 
     public void Initialize()
     {
         if (_ready) return;
 
-        int vs = GL.CreateShader(ShaderType.VertexShader);
-        GL.ShaderSource(vs, VertSrc);
-        GL.CompileShader(vs);
-        CheckShader(vs, "vertex");
+        _program = GlslUtils.BuildProgram(VertSrc, FragSrc);
 
-        int fs = GL.CreateShader(ShaderType.FragmentShader);
-        GL.ShaderSource(fs, FragSrc);
-        GL.CompileShader(fs);
-        CheckShader(fs, "fragment");
-
-        _program = GL.CreateProgram();
-        GL.AttachShader(_program, vs);
-        GL.AttachShader(_program, fs);
-        GL.LinkProgram(_program);
-        CheckProgram(_program);
-
-        GL.GetShader(vs, ShaderParameter.CompileStatus, out int vsOkInt);
-        GL.GetShader(fs, ShaderParameter.CompileStatus, out int fsOkInt);
         GL.GetProgram(_program, GetProgramParameterName.LinkStatus, out int linkedInt);
-        bool vsOk = vsOkInt != 0;
-        bool fsOk = fsOkInt != 0;
         bool linked = linkedInt != 0;
-
-        GL.DeleteShader(vs);
-        GL.DeleteShader(fs);
-
-        if (!vsOk || !fsOk || !linked)
+        if (!linked)
         {
-            Console.WriteLine($"[ShadowShader] FAILED (vs={vsOk} fs={fsOk} link={linked}) — fixed pipeline fallback");
+            Console.WriteLine("[ShadowShader] FAILED");
             return;
         }
 
+        _uProj = GL.GetUniformLocation(_program, "uProj");
+        _uView = GL.GetUniformLocation(_program, "uView");
+        _uModel = GL.GetUniformLocation(_program, "uModel");
         _uLightPos = GL.GetUniformLocation(_program, "uLightPos[0]");
         _uLightDiffuse = GL.GetUniformLocation(_program, "uLightDiffuse[0]");
         _uLightAmbient = GL.GetUniformLocation(_program, "uLightAmbient[0]");
@@ -218,35 +197,12 @@ void main()
         _uBounceAmbient = GL.GetUniformLocation(_program, "uBounceAmbient");
         _uAOStrength = GL.GetUniformLocation(_program, "uAOStrength");
 
-        Console.WriteLine(
-            $"[ShadowShader] linked={_program} pos={_uLightPos} diff={_uLightDiffuse} amb={_uLightAmbient} ball={_uBallPos} radius={_uBallRadius} ambient={_uAmbient} tex={_uTexture} normalMap={_uNormalMap} normalStr={_uNormalStrength} tint={_uTint} bounce={_uBouncePos} ao={_uAOStrength}");
-
+        Console.WriteLine($"[ShadowShader] OK prog={_program}");
         _ready = true;
     }
 
-    private static void CheckShader(int shader, string label)
-    {
-        GL.GetShader(shader, ShaderParameter.CompileStatus, out int ok);
-        string log = GL.GetShaderInfoLog(shader);
-        if (ok == 0)
-            Debug.Fail($"ShadowShader {label} compile failed:\n{log}");
-        else
-            Console.WriteLine($"[ShadowShader] {label} OK{(string.IsNullOrEmpty(log) ? "" : $" warn: {log}")}");
-    }
-
-    private static void CheckProgram(int program)
-    {
-        GL.GetProgram(program, GetProgramParameterName.LinkStatus, out int ok);
-        string log = GL.GetProgramInfoLog(program);
-        if (ok == 0)
-            Debug.Fail($"ShadowShader link failed:\n{log}");
-        else
-            Console.WriteLine($"[ShadowShader] program OK (id={program}){(string.IsNullOrEmpty(log) ? "" : $" warn: {log}")}");
-    }
-
-    // ── Per-frame setup ─────────────────────────────────────────────────
-
-    public void Begin(float flicker,
+    public void Begin(ref Matrix4 projMatrix, ref Matrix4 viewMatrix,
+        float flicker,
         float ballX, float ballY, float ballZ, float ballRadius,
         float[] lightPositions, int lightCount,
         float camX, float camY, float camZ)
@@ -256,7 +212,6 @@ void main()
         int totalLights = lightPositions.Length / 4;
         if (totalLights == 0) return;
 
-        // Sort lights by distance to camera — nearest get shader slots
         EnsureBuf(ref _sortOrder, totalLights);
         EnsureBuf(ref _sortDists, totalLights);
 
@@ -286,7 +241,11 @@ void main()
 
         GL.UseProgram(_program);
 
-        // Light positions — nearest first, unused slots far away (atten → 0)
+        GlslUtils.UniformMatrix4(_uProj, ref projMatrix);
+        GlslUtils.UniformMatrix4(_uView, ref viewMatrix);
+        Matrix4 identity = Matrix4.Identity;
+        GlslUtils.UniformMatrix4(_uModel, ref identity);
+
         for (int i = 0; i < MaxLights; i++)
         {
             if (i < pick)
@@ -306,7 +265,6 @@ void main()
 
         GL.Uniform3(_uLightPos, MaxLights, _lightPosBuf);
 
-        // Diffuse
         float rD = 1.05f * flicker, gD = 1.00f * flicker, bD = 0.78f * flicker;
         for (int i = 0; i < MaxLights; i++)
         {
@@ -326,7 +284,6 @@ void main()
 
         GL.Uniform3(_uLightDiffuse, MaxLights, _lightDiffBuf);
 
-        // Ambient
         float rA = PerLightAmbR * flicker, gA = PerLightAmbG * flicker, bA = PerLightAmbB * flicker;
         for (int i = 0; i < MaxLights; i++)
         {
@@ -348,26 +305,15 @@ void main()
 
         GL.Uniform3(_uBallPos, ballX, ballY, ballZ);
         GL.Uniform1(_uBallRadius, ballRadius);
-
-        // Global ambient
         GL.Uniform3(_uAmbient, 0.008f, 0.007f, 0.005f);
-
         GL.Uniform1(_uTexture, 0);
         GL.Uniform1(_uNormalMap, 1);
-        GL.Uniform1(_uNormalStrength, 0f); // off by default, EnableNormalMap turns on
-
+        GL.Uniform1(_uNormalStrength, 0f);
         GL.Uniform3(_uTint, 1f, 1f, 1f);
-
-        // Bounce light from below (LIGHT7)
         GL.Uniform3(_uBouncePos, 0f, -12f, 0f);
         GL.Uniform3(_uBounceDiffuse, 0.04f, 0.05f, 0.03f);
         GL.Uniform3(_uBounceAmbient, 0.006f, 0.008f, 0.005f);
-
-        // Vertex AO strength
         GL.Uniform1(_uAOStrength, 0.75f);
-
-        GL.Disable(EnableCap.Lighting);
-        GL.Disable(EnableCap.ColorMaterial);
 
         _normalMapActive = false;
     }
@@ -376,6 +322,12 @@ void main()
     {
         if (!_ready) return;
         GL.Uniform3(_uTint, r, g, b);
+    }
+
+    public void SetModelMatrix(ref Matrix4 model)
+    {
+        if (!_ready) return;
+        GlslUtils.UniformMatrix4(_uModel, ref model);
     }
 
     public void EnableNormalMap(GlTexture? normalTex)
@@ -413,9 +365,6 @@ void main()
         if (!_ready) return;
         if (_normalMapActive) DisableNormalMap();
         GL.UseProgram(0);
-        GL.Enable(EnableCap.Lighting);
-        GL.Enable(EnableCap.ColorMaterial);
-        GL.ColorMaterial(TriangleFace.Front, ColorMaterialParameter.AmbientAndDiffuse);
     }
 
     public bool Ready => _ready;

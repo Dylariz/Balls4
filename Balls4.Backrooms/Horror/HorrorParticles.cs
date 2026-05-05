@@ -1,12 +1,14 @@
+using Balls4.Backrooms.Rendering;
 using OpenTK.Graphics.OpenGL;
+using OpenTK.Mathematics;
 
 namespace Balls4.Backrooms.Horror;
 
 /// <summary>
 /// Партиклы вокруг хоррор-сущности: тёмный туман + красные искры.
-/// CPU-simulated, billboarded quads для тумана, GL_POINTS для искр.
-/// Depth test включён (чтение), DepthMask отключён (запись) —
-/// частицы перекрываются стенами, но не закрывают друг друга.
+/// CPU-simulated, динамический VBO + шейдер.
+/// Fog: billboarded quads (6 вершин на частицу).
+/// Sparks: GL_POINTS (1 вершина на частицу, point sprite в шейдере).
 /// </summary>
 internal sealed class HorrorParticles
 {
@@ -35,6 +37,53 @@ internal sealed class HorrorParticles
     private bool _fadingOut;
     private float _fadeTimer;
     private const float FadeOutDuration = 6f;
+
+    // VBO/VAO для партиклов
+    private int _quadVbo;
+    private int _quadVao;
+    private int _pointVbo;
+    private int _pointVao;
+    private float[] _quadBuf = new float[MaxFog * 6 * 8]; // 6 verts * (pos3+color4+size1)
+    private float[] _pointBuf = new float[MaxSparks * 8];  // 1 vert * (pos3+color4+size1)
+    private bool _initialized;
+
+    private ParticleShader? _shader;
+
+    public void SetShader(ParticleShader shader) => _shader = shader;
+
+    private void EnsureVbo()
+    {
+        if (_initialized) return;
+        _initialized = true;
+
+        _quadVbo = GL.GenBuffer();
+        GL.BindBuffer(BufferTarget.ArrayBuffer, _quadVbo);
+        GL.BufferData(BufferTarget.ArrayBuffer, _quadBuf.Length * 4, IntPtr.Zero, BufferUsageHint.StreamDraw);
+        _quadVao = CreateParticleVao(_quadVbo);
+
+        _pointVbo = GL.GenBuffer();
+        GL.BindBuffer(BufferTarget.ArrayBuffer, _pointVbo);
+        GL.BufferData(BufferTarget.ArrayBuffer, _pointBuf.Length * 4, IntPtr.Zero, BufferUsageHint.StreamDraw);
+        _pointVao = CreateParticleVao(_pointVbo);
+
+        GL.BindBuffer(BufferTarget.ArrayBuffer, 0);
+    }
+
+    private static int CreateParticleVao(int vbo)
+    {
+        int vao = GL.GenVertexArray();
+        GL.BindVertexArray(vao);
+        GL.BindBuffer(BufferTarget.ArrayBuffer, vbo);
+        // pos3@0, color4@12, size1@28, stride=32
+        GL.EnableVertexAttribArray(0);
+        GL.VertexAttribPointer(0, 3, VertexAttribPointerType.Float, false, 32, 0);
+        GL.EnableVertexAttribArray(1);
+        GL.VertexAttribPointer(1, 4, VertexAttribPointerType.Float, false, 32, 12);
+        GL.EnableVertexAttribArray(2);
+        GL.VertexAttribPointer(2, 1, VertexAttribPointerType.Float, false, 32, 28);
+        GL.BindVertexArray(0);
+        return vao;
+    }
 
     // -- Обновление --------------------------------------------------------
 
@@ -81,7 +130,6 @@ internal sealed class HorrorParticles
                 _fadeTimer = 0f;
             }
 
-            // Физика (ветки дублируются ниже намеренно — fadeout путь короткий)
             for (int i = 0; i < _count; i++)
             {
                 ref var p = ref _particles[i];
@@ -168,7 +216,6 @@ internal sealed class HorrorParticles
         float radius = 0.3f + Random.Shared.NextSingle() * 1.0f;
         float heightOff = Random.Shared.NextSingle() * 3.2f;
 
-        // Тёмно-пурпурный/красный туман
         float r, g, b;
         if (state == HorrorEntity.HorrorState.Charging)
         {
@@ -227,25 +274,27 @@ internal sealed class HorrorParticles
 
     // -- Рендеринг ---------------------------------------------------------
 
-    public void Draw(float time)
+    public void Draw(float time, ref Matrix4 projMatrix, ref Matrix4 viewMatrix)
     {
         if (_count == 0) return;
 
-        GL.PushAttrib(AttribMask.CurrentBit | AttribMask.EnableBit |
-                      AttribMask.PointBit | AttribMask.DepthBufferBit |
-                      AttribMask.ColorBufferBit);
+        EnsureVbo();
 
-        GL.Enable(EnableCap.DepthTest); // читаем depth — стены скрывают партиклы
-        GL.DepthMask(false); // не пишем depth — партиклы не перекрывают геометрию
-        GL.Disable(EnableCap.Lighting);
-        GL.Disable(EnableCap.Texture2D);
+        bool useShader = _shader != null && _shader.Ready;
+
+        GL.Enable(EnableCap.DepthTest);
+        GL.DepthMask(false);
         GL.Disable(EnableCap.CullFace);
         GL.Enable(EnableCap.Blend);
 
-        // -- Туманные спрайты (billboarded GL_QUADS, additive) --
+        if (useShader)
+            _shader!.Begin(ref projMatrix, ref viewMatrix);
+
+        // -- Туманные спрайты (billboarded triangles) --
 
         GL.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.One);
 
+        int quadVerts = 0;
         for (int i = 0; i < _count; i++)
         {
             ref var p = ref _particles[i];
@@ -256,7 +305,6 @@ internal sealed class HorrorParticles
             fadeIn = 1f - fadeIn * fadeIn;
             float alpha = p.A * fade * fadeIn;
 
-            // Fadeout-множитель при исчезновении монстра
             if (_fadingOut)
                 alpha *= Math.Clamp(_fadeTimer / FadeOutDuration, 0f, 1f);
 
@@ -265,9 +313,12 @@ internal sealed class HorrorParticles
             float flicker = 0.85f + 0.15f * MathF.Sin(time * 6f + i * 2.1f);
             alpha *= flicker;
 
-            GL.Color4(p.R * alpha, p.G * alpha, p.B * alpha, alpha);
+            // Premultiplied alpha color
+            float cr = p.R * alpha;
+            float cg = p.G * alpha;
+            float cb = p.B * alpha;
 
-            // Биллбординг: правый вектор перпендикулярно направлению на камеру
+            // Billboard: правый вектор перпендикулярно направлению на камеру
             float toCamX = _camX - p.X;
             float toCamZ = _camZ - p.Z;
             float toCamLen = MathF.Sqrt(toCamX * toCamX + toCamZ * toCamZ);
@@ -276,26 +327,58 @@ internal sealed class HorrorParticles
             float rightZ = toCamX / toCamLen;
 
             float s = p.Size;
-            GL.Begin(PrimitiveType.Quads);
-            GL.Vertex3(p.X - rightX * s, p.Y - s, p.Z - rightZ * s);
-            GL.Vertex3(p.X + rightX * s, p.Y - s, p.Z + rightZ * s);
-            GL.Vertex3(p.X + rightX * s, p.Y + s, p.Z + rightZ * s);
-            GL.Vertex3(p.X - rightX * s, p.Y + s, p.Z - rightZ * s);
-            GL.End();
+
+            // 4 corner positions: bottom-left, bottom-right, top-right, top-left
+            float blX = p.X - rightX * s, blY = p.Y - s, blZ = p.Z - rightZ * s;
+            float brX = p.X + rightX * s, brY = p.Y - s, brZ = p.Z + rightZ * s;
+            float trX = p.X + rightX * s, trY = p.Y + s, trZ = p.Z + rightZ * s;
+            float tlX = p.X - rightX * s, tlY = p.Y + s, tlZ = p.Z - rightZ * s;
+
+            // Triangle 1: BL, BR, TR
+            int off = quadVerts * 8;
+            _quadBuf[off] = blX; _quadBuf[off + 1] = blY; _quadBuf[off + 2] = blZ;
+            _quadBuf[off + 3] = cr; _quadBuf[off + 4] = cg; _quadBuf[off + 5] = cb; _quadBuf[off + 6] = alpha;
+            _quadBuf[off + 7] = s;
+            off += 8;
+            _quadBuf[off] = brX; _quadBuf[off + 1] = brY; _quadBuf[off + 2] = brZ;
+            _quadBuf[off + 3] = cr; _quadBuf[off + 4] = cg; _quadBuf[off + 5] = cb; _quadBuf[off + 6] = alpha;
+            _quadBuf[off + 7] = s;
+            off += 8;
+            _quadBuf[off] = trX; _quadBuf[off + 1] = trY; _quadBuf[off + 2] = trZ;
+            _quadBuf[off + 3] = cr; _quadBuf[off + 4] = cg; _quadBuf[off + 5] = cb; _quadBuf[off + 6] = alpha;
+            _quadBuf[off + 7] = s;
+            off += 8;
+
+            // Triangle 2: BL, TR, TL
+            _quadBuf[off] = blX; _quadBuf[off + 1] = blY; _quadBuf[off + 2] = blZ;
+            _quadBuf[off + 3] = cr; _quadBuf[off + 4] = cg; _quadBuf[off + 5] = cb; _quadBuf[off + 6] = alpha;
+            _quadBuf[off + 7] = s;
+            off += 8;
+            _quadBuf[off] = trX; _quadBuf[off + 1] = trY; _quadBuf[off + 2] = trZ;
+            _quadBuf[off + 3] = cr; _quadBuf[off + 4] = cg; _quadBuf[off + 5] = cb; _quadBuf[off + 6] = alpha;
+            _quadBuf[off + 7] = s;
+            off += 8;
+            _quadBuf[off] = tlX; _quadBuf[off + 1] = tlY; _quadBuf[off + 2] = tlZ;
+            _quadBuf[off + 3] = cr; _quadBuf[off + 4] = cg; _quadBuf[off + 5] = cb; _quadBuf[off + 6] = alpha;
+            _quadBuf[off + 7] = s;
+
+            quadVerts += 6;
         }
 
-        // -- Искры (GL_POINTS, emissive, additive) --
+        if (quadVerts > 0)
+        {
+            if (useShader) _shader!.SetQuadMode();
 
-        GL.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.One);
+            GL.BindBuffer(BufferTarget.ArrayBuffer, _quadVbo);
+            GL.BufferSubData(BufferTarget.ArrayBuffer, IntPtr.Zero, quadVerts * 32, _quadBuf);
+            GL.BindVertexArray(_quadVao);
+            GL.DrawArrays(PrimitiveType.Triangles, 0, quadVerts);
+            GL.BindVertexArray(0);
+        }
 
-        float[] sparkEmit = [1f, 0.3f, 0f, 1f];
-        float[] noEmit = [0f, 0f, 0f, 1f];
-        GL.Material(TriangleFace.FrontAndBack, MaterialParameter.Emission, sparkEmit);
+        // -- Искры (point sprites) --
 
-        GL.PointSize(5f);
-        GL.Enable(EnableCap.PointSmooth);
-        GL.Begin(PrimitiveType.Points);
-
+        int pointVerts = 0;
         for (int i = 0; i < _count; i++)
         {
             ref var p = ref _particles[i];
@@ -307,14 +390,29 @@ internal sealed class HorrorParticles
             if (_fadingOut)
                 alpha *= Math.Clamp(_fadeTimer / FadeOutDuration, 0f, 1f);
 
-            GL.Color4(p.R * alpha, p.G * alpha, p.B, 1f);
-            GL.Vertex3(p.X, p.Y, p.Z);
+            int off = pointVerts * 8;
+            _pointBuf[off] = p.X; _pointBuf[off + 1] = p.Y; _pointBuf[off + 2] = p.Z;
+            _pointBuf[off + 3] = p.R * alpha; _pointBuf[off + 4] = p.G * alpha; _pointBuf[off + 5] = p.B; _pointBuf[off + 6] = alpha;
+            _pointBuf[off + 7] = 5f; // point size
+
+            pointVerts++;
         }
 
-        GL.End();
+        if (pointVerts > 0)
+        {
+            if (useShader) _shader!.SetPointMode();
 
-        GL.Material(TriangleFace.FrontAndBack, MaterialParameter.Emission, noEmit);
+            GL.BindBuffer(BufferTarget.ArrayBuffer, _pointVbo);
+            GL.BufferSubData(BufferTarget.ArrayBuffer, IntPtr.Zero, pointVerts * 32, _pointBuf);
+            GL.BindVertexArray(_pointVao);
+            GL.DrawArrays(PrimitiveType.Points, 0, pointVerts);
+            GL.BindVertexArray(0);
+        }
 
-        GL.PopAttrib();
+        if (useShader)
+            _shader!.End();
+
+        GL.DepthMask(true);
+        GL.Enable(EnableCap.CullFace);
     }
 }

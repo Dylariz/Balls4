@@ -4,7 +4,7 @@ Interactive 3D «Backrooms» — infinite procedurally generated liminal space w
 
 ![.NET 10](https://img.shields.io/badge/.NET-10.0-blue)
 ![OpenTK 4.9](https://img.shields.io/badge/OpenTK-4.9.4-green)
-![OpenGL 4.6](https://img.shields.io/badge/OpenGL-4.6_Compatibility-yellow)
+![OpenGL 4.6](https://img.shields.io/badge/OpenGL-4.6-yellow)
 
 ## What is this?
 

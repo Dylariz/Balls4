@@ -1,5 +1,6 @@
 using Balls4.Backrooms.Textures;
 using OpenTK.Graphics.OpenGL;
+using OpenTK.Mathematics;
 
 namespace Balls4.Backrooms.Rendering;
 
@@ -39,6 +40,11 @@ internal sealed class BackroomsLevel
         Update(0f, 0f);
     }
 
+    public void SetLightFixtureShader(LightFixtureShader shader)
+    {
+        _vboBuilder.SetLightFixtureShader(shader);
+    }
+
     // ── Обновление чанков ─────────────────────────────────────────────
     public void Update(float ballX, float ballZ)
     {
@@ -53,7 +59,6 @@ internal sealed class BackroomsLevel
         for (int dx = -(RenderR + 1); dx <= RenderR + 1; dx++)
             _generator.EnsureFullCell(cx + dx, cz + dz);
 
-        // Компилировать не более 2 новых VBO за кадр
         int compiled = 0;
         for (int dz = -RenderR; dz <= RenderR && compiled < 2; dz++)
         for (int dx = -RenderR; dx <= RenderR && compiled < 2; dx++)
@@ -92,7 +97,9 @@ internal sealed class BackroomsLevel
                 _toEvict.Add(key);
         foreach (var key in _toEvict)
         {
+            if (_cells[key].VaoId != 0) GL.DeleteVertexArray(_cells[key].VaoId);
             if (_cells[key].VboId != 0) GL.DeleteBuffers(1, new uint[] { _cells[key].VboId });
+            if (_cells[key].LightVaoId != 0) GL.DeleteVertexArray(_cells[key].LightVaoId);
             if (_cells[key].LightVboId != 0) GL.DeleteBuffers(1, new uint[] { _cells[key].LightVboId });
             _cells.Remove(key);
         }
@@ -101,7 +108,7 @@ internal sealed class BackroomsLevel
     // ── Рендеринг ─────────────────────────────────────────────────────
     public void Draw(ShadowShader? shader = null) => _vboBuilder.Draw(shader);
 
-    public void DrawLights() => _vboBuilder.DrawLightFixturesVbo();
+    public void DrawLights(ref Matrix4 projMatrix, ref Matrix4 viewMatrix) => _vboBuilder.DrawLightFixturesVbo(ref projMatrix, ref viewMatrix);
 
     // ── Коллизии ──────────────────────────────────────────────────────
     public bool IsInsideLevel(float x, float y, float z) => _collision.IsInsideLevel(x, y, z);

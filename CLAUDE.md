@@ -20,7 +20,7 @@ dotnet run --project DZ
 
 - .NET 10.0-windows + WinForms
 - OpenTK 4.9.4 + GLControl 4.0.2
-- OpenGL 4.6 Compatibility profile
+- OpenGL 4.6 Core profile
 
 ## Управление
 
@@ -45,7 +45,6 @@ HorrorScene — координатор сцены (MainForm знает толь�
 │   ├── LevelVboBuilder  — компиляция VBO на чанк (floor/ceil/walls/lights)
 │   ├── LevelCollision   — AABB коллизии, bounce, ground normal
 │   └── LevelApi         — позиции ламп, spawn, ray-cast, corridor centers
-├── LightingManager — 8 аппаратных слотов, ближайшие к камере лампы
 ├── BallRenderer    — OBJ→VBO мяч + динамический VBO теней
 ├── ShadowShader    — GLSL per-pixel lighting + analytical ball shadows + normal map
 ├── HorrorSpawner   — таймер спавна, позиционирование, lifecycle
@@ -62,7 +61,7 @@ HorrorScene — координатор сцены (MainForm знает толь�
 DZ/
   Program.cs              — Entry point
   MainForm.cs             — Тонкая оболочка: GL-events, input, fullscreen
-  MainForm.Designer.cs    — GLControl (OpenGL 4.6 Compatibility)
+  MainForm.Designer.cs    — GLControl (OpenGL 4.6 Core)
   World.cs                — Глобальные константы (физика, геометрия мяча)
   Camera.cs               — Камера: орбита, wall-clamp, ForceLookAt
   ObjModel.cs             — OBJ loader + vertex-clustering decimation + smooth normals
@@ -82,7 +81,7 @@ DZ/
 
   Horror/
     HorrorEntity.cs       — Абстрактный FSM + gaze detection (dot product + raycast)
-    WatcherEntity.cs      — 3D фигура: body display list + emissive eye quads
+    WatcherEntity.cs      — 3D фигура: body VBO + emissive eye quads
     HorrorSpawner.cs      — Спавн за углом/за камерой, reposition, jumpscare trigger
     HorrorParticles.cs    — Fog (billboard quads) + sparks (GL_POINTS, additive blend)
     JumpscareOverlay.cs   — Белая вспышка → атлас-анимация → глитч → collapse → exit
@@ -102,16 +101,16 @@ DZ/
 ## Ключевые технические решения
 
 ### VBO-рендеринг
-Весь горячий путь — через VBO. Immediate mode (`gl.Begin/gl.End`) **только** для:
-- Display lists тела WatcherEntity
-- Партиклов (billboard quads + points)
-- Оверлеев (jumpscare, screen tint)
+Весь горячий путь — через VBO. Все шейдеры — GLSL 460 core. Immediate mode удалён.
 
 Лимит: **не более 2 компиляций VBO за кадр** — избегаем фризов.
 
-### Адаптивное освещение (dual-path)
-- **Fixed pipeline** (LightingManager): 7 ближайших ламп → LIGHT0..6, LIGHT7 = bounce снизу. Для мяч, светильники, хоррор-сущность.
-- **GLSL shader** (ShadowShader): 15 uniform lights, per-pixel diffuse, analytical ball shadows (sphere-line test), floor normal map. Для стены/пол/потолок.
+### GLSL-освещение (core profile)
+- **ShadowShader**: 15 uniform lights, per-pixel diffuse, analytical ball shadows, floor normal map. Для стены/пол/потолок.
+- **BallShader / EntityShader**: 7 ближайших ламп, per-pixel lighting. Для мяча и хоррор-сущностей.
+- **LightFixtureShader**: emissive + текстура. Для светильников.
+- **PostProcessShader**: vignette, film grain, chromatic aberration, barrel distortion, VHS tracking.
+- **FlatColorShader / ParticleShader / OverlayShader**: вспомогательные (оверлеи, партиклы).
 
 ### Коллизии
 `LevelCollision` работает с активными боксами (CollR=1 чанк вокруг мяча). `MergeContaining` — объединяет пересекающиеся интервалы по каждой оси, учитывает мульти-комнатные пересечения. Угловые коллизии — двойной проход.
@@ -139,12 +138,12 @@ FSM с gaze detection: `dot(lookDir, toEntity)` + `RayHitsWall` (step-march). Gr
 
 ## Рендер-порядок (HorrorScene.Render)
 
-1. `GL.Clear` + `LoadIdentity`
+1. FBO clear
 2. `BackroomsLevel.Update` (chunk loading, collision boxes)
 3. `Camera.Apply` (orbital + wall clamp)
-4. `LightingManager.Update` (8-slot assignment)
-5. `ShadowShader.Begin` → `BackroomsLevel.Draw(shader)` → `ShadowShader.End`
-6. `BackroomsLevel.DrawLights` (emissive fixtures, fixed pipeline)
+4. Compute cached light positions
+5. `ShadowShader.Begin` → `BackroomsLevel.Draw(LightFixtureShader)` → `ShadowShader.End`
+6. `BackroomsLevel.DrawLights` (emissive fixtures, LightFixtureShader)
 7. `BallRenderer.Draw` (cull back ON)
 8. `HorrorSpawner.Draw` (entity + particles)
 9. Screen tint overlay (if charging)

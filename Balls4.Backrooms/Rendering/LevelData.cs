@@ -33,6 +33,7 @@ internal class CellData
     public Box? CorridorE;
     public readonly List<LightFixture> Lights = [];
     public uint VboId;
+    public int VaoId;
     public int VertexCount;
 
     // Секции VBO для разных материалов (offset = кол-во вершин, count = кол-во вершин)
@@ -42,6 +43,7 @@ internal class CellData
 
     // VBO светильников (отдельный буфер — другая material state)
     public uint LightVboId;
+    public int LightVaoId;
     public int LightVertexCount;
     public int LightPanelStart, LightPanelCount; // emissive панели (текстурированные)
     public int LightSideStart, LightSideCount; // боковины (нетекстурированные)

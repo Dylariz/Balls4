@@ -7,59 +7,55 @@ using OpenTK.Mathematics;
 namespace Balls4.Backrooms.Rendering;
 
 /// <summary>
-/// Отрисовывает мяч. Геометрия в VBO.
-/// Тень: эллиптический блоб на полу и стенах от каждой не-блокированной лампы.
-/// Washout: осветляется обратно пропорционально освещённости от других ламп.
+/// Отрисовывает мяч. Геометрия в VBO+VAO. Тени через динамический VBO+VAO.
 /// </summary>
 internal sealed class BallRenderer
 {
     private ObjModel? _model;
     private GlTexture? _texture;
 
-    private uint _modelVbo;
+    private int _modelVbo;
+    private int _modelVao;
     private int _modelVertexCount;
     private bool _vboReady;
 
-    // ── Динамический VBO для теней ──
-    private uint _shadowVbo;
+    private int _shadowVbo;
+    private int _shadowVao;
 
     private int _shadowVertCount;
-
-    // Max: 30 ламп * (1+17) вершин (TRIANGLE_FAN) * 3 (пол+2 стены) = ~1620 вершин * 7 floats = ~11KB
     private float[] _shadowBuf = new float[2048 * 7];
+
+    private BallShader? _shader;
+    private FlatColorShader? _flatShader;
 
     public void SetModel(ObjModel model) => _model = model;
     public void SetTexture(GlTexture texture) => _texture = texture;
-
+    public void SetShader(BallShader shader) => _shader = shader;
+    public void SetFlatColorShader(FlatColorShader shader) => _flatShader = shader;
     public bool HasModel => _model != null;
 
     // ── Тени ─────────────────────────────────────────────────────────────────
 
-    public void DrawProjectedShadow(
-        BallPhysics ball, float[] lightPositions, float floorY,
-        Func<float, float, float, float, float, float, bool> isLightBlocked,
-        Func<float, float, float, bool> isVisible,
-        List<(bool isX, float wallPos, float minY, float maxY, float min1, float max1)> nearbyWalls,
-        List<(int idx, float intensity, float d)> entries)
+    public void DrawProjectedShadow(ShadowsArgs args)
     {
-        if (lightPositions.Length < 4) return;
+        if (args.LightPositions.Length < 4) return;
 
-        float ballX = ball.X, ballY = ball.Y, ballZ = ball.Z;
-        if (ballY <= floorY + 0.05f) return;
+        float ballX = args.Ball.X, ballY = args.Ball.Y, ballZ = args.Ball.Z;
+        if (ballY <= args.FloorY + 0.05f) return;
 
-        int count = lightPositions.Length / 4;
+        int count = args.LightPositions.Length / 4;
 
         float totalI = 0f;
-        entries.Clear();
+        args.Entries.Clear();
 
         for (int i = 0; i < count; i++)
         {
-            float lx = lightPositions[i * 4];
-            float ly = lightPositions[i * 4 + 1];
-            float lz = lightPositions[i * 4 + 2];
+            float lx = args.LightPositions[i * 4];
+            float ly = args.LightPositions[i * 4 + 1];
+            float lz = args.LightPositions[i * 4 + 2];
 
             if (ly <= ballY) continue;
-            if (isLightBlocked(lx, ly, lz, ballX, ballY, ballZ)) continue;
+            if (args.IsLightBlocked(lx, ly, lz, ballX, ballY, ballZ)) continue;
 
             float dx = lx - ballX;
             float dy = ly - ballY;
@@ -68,89 +64,89 @@ internal sealed class BallRenderer
             float atten = 1f / (1f + 0.035f * d + 0.005f * d * d);
 
             totalI += atten;
-            entries.Add((i, atten, d));
+            args.Entries.Add((i, atten, d));
         }
 
         if (totalI < 0.001f) return;
 
-        var washoutBuf = washoutBufPool.Length >= entries.Count
+        var washoutBuf = washoutBufPool.Length >= args.Entries.Count
             ? washoutBufPool
-            : new float[entries.Count];
-        for (int e = 0; e < entries.Count; e++)
+            : new float[args.Entries.Count];
+        for (int e = 0; e < args.Entries.Count; e++)
         {
-            var (li, atten, _) = entries[e];
-            float lx = lightPositions[li * 4];
-            float ly = lightPositions[li * 4 + 1];
-            float lz = lightPositions[li * 4 + 2];
-            float t = (floorY - ly) / (ballY - ly);
+            var (li, atten, _) = args.Entries[e];
+            float lx = args.LightPositions[li * 4];
+            float ly = args.LightPositions[li * 4 + 1];
+            float lz = args.LightPositions[li * 4 + 2];
+            float t = (args.FloorY - ly) / (ballY - ly);
             float cx = lx + t * (ballX - lx);
             float cz = lz + t * (ballZ - lz);
-            washoutBuf[e] = ComputeWashout(cx, floorY, cz, li, atten, lightPositions, entries);
+            washoutBuf[e] = ComputeWashout(cx, args.FloorY, cz, li, atten, args.LightPositions, args.Entries);
         }
 
-        // ── Собрать все тени в _shadowBuf ──
         _shadowVertCount = 0;
-        int bufFloats = _shadowBuf.Length;
 
         const float BaseAlpha = 0.75f;
         const float MinAlpha = 0.02f;
 
-        for (int e = 0; e < entries.Count; e++)
+        for (int e = 0; e < args.Entries.Count; e++)
         {
-            var (li, atten, d) = entries[e];
+            var (li, atten, d) = args.Entries[e];
             float alpha = BaseAlpha * atten / totalI;
             if (alpha < MinAlpha) continue;
 
-            float lx = lightPositions[li * 4];
-            float ly = lightPositions[li * 4 + 1];
-            float lz = lightPositions[li * 4 + 2];
+            float lx = args.LightPositions[li * 4];
+            float ly = args.LightPositions[li * 4 + 1];
+            float lz = args.LightPositions[li * 4 + 2];
             float w = washoutBuf[e];
 
-            AppendFloorShadow(ballX, ballY, ballZ, lx, ly, lz, floorY, alpha * w, isVisible);
-            AppendWallShadows(ballX, ballY, ballZ, lx, ly, lz, d, alpha * w, nearbyWalls);
+            AppendFloorShadow(ballX, ballY, ballZ, lx, ly, lz, args.FloorY, alpha * w, args.IsVisible);
+            AppendWallShadows(ballX, ballY, ballZ, lx, ly, lz, d, alpha * w, args.NearbyWalls);
         }
 
         if (_shadowVertCount == 0) return;
 
-        // ── Один draw call для всех теней ──
         if (_shadowVbo == 0)
-        {
-            uint[] ids = new uint[1];
-            GL.GenBuffers(1, ids);
-            _shadowVbo = ids[0];
-        }
+            _shadowVbo = GL.GenBuffer();
 
         int dataSize = _shadowVertCount * 7;
         float[] upload = dataSize == _shadowBuf.Length ? _shadowBuf : _shadowBuf[..dataSize];
         GL.BindBuffer(BufferTarget.ArrayBuffer, _shadowVbo);
-        BufferFloatData(BufferTarget.ArrayBuffer, upload, BufferUsageHint.DynamicDraw);
+        GlslUtils.BufferFloatData(BufferTarget.ArrayBuffer, upload, BufferUsageHint.DynamicDraw);
 
-        GL.Disable(EnableCap.Lighting);
-        GL.Disable(EnableCap.Texture2D);
+        // Ensure shadow VAO
+        if (_shadowVao == 0)
+            _shadowVao = GlslUtils.CreateShadowVao(_shadowVbo);
+
+        // Re-upload VAO binding (dynamic VBO content changes each frame)
+        GL.BindVertexArray(_shadowVao);
+        GL.BindBuffer(BufferTarget.ArrayBuffer, _shadowVbo);
+
         GL.Disable(EnableCap.CullFace);
         GL.Enable(EnableCap.PolygonOffsetFill);
         GL.PolygonOffset(-2f, -2f);
         GL.DepthMask(false);
-        GL.EnableClientState(ArrayCap.VertexArray);
-        GL.EnableClientState(ArrayCap.ColorArray);
-        GL.VertexPointer(3, VertexPointerType.Float, 28, IntPtr.Zero);
-        GL.ColorPointer(4, ColorPointerType.Float, 28, (IntPtr)12);
         GL.Enable(EnableCap.Blend);
         GL.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
 
-        // Каждый shadow fan рисуется как отдельный TRIANGLE_FAN
-        // Но VBO не поддерживает multiple primitive restarts в GL 2.1
-        // Поэтому конвертируем каждый fan в triangles
         GL.DrawArrays(PrimitiveType.Triangles, 0, _shadowVertCount);
 
         GL.Disable(EnableCap.Blend);
-        GL.DisableClientState(ArrayCap.ColorArray);
-        GL.DisableClientState(ArrayCap.VertexArray);
-        GL.BindBuffer(BufferTarget.ArrayBuffer, 0);
+        GL.BindVertexArray(0);
         GL.DepthMask(true);
         GL.Disable(EnableCap.PolygonOffsetFill);
         GL.Enable(EnableCap.CullFace);
-        GL.Enable(EnableCap.Lighting);
+    }
+
+    public ref struct ShadowsArgs
+    {
+        public BallPhysics Ball;
+        public float[] LightPositions;
+        public float FloorY;
+        public Func<float, float, float, float, float, float, bool> IsLightBlocked;
+        public Func<float, float, float, bool> IsVisible;
+        public List<(bool isX, float wallPos, float minY, float maxY, float min1, float max1)> NearbyWalls;
+        public List<(int idx, float intensity, float d)> Entries;
     }
 
     // ── Washout ──────────────────────────────────────────────────────────────
@@ -181,7 +177,7 @@ internal sealed class BallRenderer
         return MathF.Sqrt(raw) * raw;
     }
 
-    // ── Тень на полу (запись в _shadowBuf как triangulated fan) ────────
+    // ── Тень на полу ────────
 
     private void AppendFloorShadow(
         float ballX, float ballY, float ballZ,
@@ -203,20 +199,11 @@ internal sealed class BallRenderer
 
         float dirX = ballX - lx, dirZ = ballZ - lz;
         float dirLen = MathF.Sqrt(dirX * dirX + dirZ * dirZ);
-        if (dirLen > 0.001f)
-        {
-            dirX /= dirLen;
-            dirZ /= dirLen;
-        }
-        else
-        {
-            dirX = 1f;
-            dirZ = 0f;
-        }
+        if (dirLen > 0.001f) { dirX /= dirLen; dirZ /= dirLen; }
+        else { dirX = 1f; dirZ = 0f; }
 
         float perpX = -dirZ, perpZ = dirX;
 
-        // Triangulated fan: center + 2 perimeter verts = 1 tri per segment
         for (int s = 0; s < Segments; s++)
         {
             float a0 = s * (2f * MathF.PI / Segments);
@@ -283,20 +270,11 @@ internal sealed class BallRenderer
         float dirY_raw = ballY - ly, dirZ_raw = ballZ - lz;
         float dirLen = MathF.Sqrt(dirY_raw * dirY_raw + dirZ_raw * dirZ_raw);
         float dirY, dirZ;
-        if (dirLen > 0.001f)
-        {
-            dirY = dirY_raw / dirLen;
-            dirZ = dirZ_raw / dirLen;
-        }
-        else
-        {
-            dirY = 1f;
-            dirZ = 0f;
-        }
+        if (dirLen > 0.001f) { dirY = dirY_raw / dirLen; dirZ = dirZ_raw / dirLen; }
+        else { dirY = 1f; dirZ = 0f; }
 
         float perpY = -dirZ, perpZ = dirY;
-        float offset = 0.003f;
-        float wx = wp + (ballX > wp ? offset : -offset);
+        float wx = wp + (ballX > wp ? 0.003f : -0.003f);
 
         for (int s = 0; s < Segments; s++)
         {
@@ -348,20 +326,11 @@ internal sealed class BallRenderer
         float dirY_raw = ballY - ly, dirX_raw = ballX - lx;
         float dirLen = MathF.Sqrt(dirY_raw * dirY_raw + dirX_raw * dirX_raw);
         float dirY, dirX;
-        if (dirLen > 0.001f)
-        {
-            dirY = dirY_raw / dirLen;
-            dirX = dirX_raw / dirLen;
-        }
-        else
-        {
-            dirY = 1f;
-            dirX = 0f;
-        }
+        if (dirLen > 0.001f) { dirY = dirY_raw / dirLen; dirX = dirX_raw / dirLen; }
+        else { dirY = 1f; dirX = 0f; }
 
         float perpY = -dirX, perpX = dirY;
-        float offset = 0.003f;
-        float wz = wp + (ballZ > wp ? offset : -offset);
+        float wz = wp + (ballZ > wp ? 0.003f : -0.003f);
 
         for (int s = 0; s < Segments; s++)
         {
@@ -382,9 +351,7 @@ internal sealed class BallRenderer
     {
         int idx = _shadowVertCount * 7;
         if (idx + 7 > _shadowBuf.Length)
-        {
             Array.Resize(ref _shadowBuf, _shadowBuf.Length * 2);
-        }
 
         _shadowBuf[idx] = x;
         _shadowBuf[idx + 1] = y;
@@ -398,44 +365,34 @@ internal sealed class BallRenderer
 
     // ── Мяч ──────────────────────────────────────────────────────────────────
 
-    public void Draw(BallPhysics ball)
+    public void Draw(BallPhysics ball, ref Matrix4 projMatrix, ref Matrix4 viewMatrix,
+        float[] lightPositions, float camX, float camY, float camZ)
     {
         if (_model == null) return;
-
         EnsureVbo();
+        if (_shader == null || !_shader.Ready) return;
 
-        bool useTex = _texture != null && _model.TexCoords.Length > 0;
+        _shader!.Begin(ref projMatrix, ref viewMatrix, lightPositions, lightPositions.Length / 4, camX, camY, camZ);
 
-        GL.PushMatrix();
-        GL.Translate(ball.X, ball.Y, ball.Z);
-        Matrix4 rotMat = ToMatrix4(ball.RotMatrix);
-        GL.MultMatrix(ref rotMat);
-        GL.Scale(_model.Scale * World.BallVisualScale, _model.Scale * World.BallVisualScale, _model.Scale * World.BallVisualScale);
-        GL.Translate(-_model.CenterX, -_model.CenterY, -_model.CenterZ);
+        Matrix4 model = Matrix4.CreateTranslation(-_model.CenterX, -_model.CenterY, -_model.CenterZ)
+            * Matrix4.CreateScale(_model.Scale * World.BallVisualScale)
+            * ToMatrix4(ball.RotMatrix)
+            * Matrix4.CreateTranslation(ball.X, ball.Y, ball.Z);
+        _shader.SetModelMatrix(ref model);
 
-        if (useTex)
+        // Bind ball texture on Texture0
+        if (_texture != null)
         {
-            GL.Enable(EnableCap.Texture2D);
-            GL.BindTexture(TextureTarget.Texture2D, _texture!.Id);
+            GL.ActiveTexture(TextureUnit.Texture0);
+            GL.BindTexture(TextureTarget.Texture2D, _texture.Id);
         }
 
-        GL.Color3(1f, 1f, 1f);
-
-        GL.BindBuffer(BufferTarget.ArrayBuffer, _modelVbo);
-        GL.EnableClientState(ArrayCap.VertexArray);
-        GL.EnableClientState(ArrayCap.NormalArray);
-        GL.EnableClientState(ArrayCap.TextureCoordArray);
-        GL.VertexPointer(3, VertexPointerType.Float, 32, IntPtr.Zero);
-        GL.NormalPointer(NormalPointerType.Float, 32, (IntPtr)12);
-        GL.TexCoordPointer(2, TexCoordPointerType.Float, 32, (IntPtr)24);
+        GL.BindVertexArray(_modelVao);
         GL.DrawArrays(PrimitiveType.Triangles, 0, _modelVertexCount);
-        GL.DisableClientState(ArrayCap.TextureCoordArray);
-        GL.DisableClientState(ArrayCap.NormalArray);
-        GL.DisableClientState(ArrayCap.VertexArray);
-        GL.BindBuffer(BufferTarget.ArrayBuffer, 0);
 
-        if (useTex) GL.Disable(EnableCap.Texture2D);
-        GL.PopMatrix();
+        GL.BindVertexArray(0);
+
+        _shader!.End();
     }
 
     // ── VBO компиляция ────────────────────────────────────────────────────
@@ -453,69 +410,49 @@ internal sealed class BallRenderer
         {
             foreach (var (vi, ti) in face)
             {
-                // position (3 floats @ offset 0)
                 if ((uint)vi < (uint)_model.Vertices.Length)
                 {
                     var v = _model.Vertices[vi];
-                    buf.Add(v[0]);
-                    buf.Add(v[1]);
-                    buf.Add(v[2]);
+                    buf.Add(v[0]); buf.Add(v[1]); buf.Add(v[2]);
                 }
                 else
                 {
-                    buf.Add(0f);
-                    buf.Add(0f);
-                    buf.Add(0f);
+                    buf.Add(0f); buf.Add(0f); buf.Add(0f);
                 }
 
-                // normal (3 floats @ offset 12)
                 if ((uint)vi < (uint)_model.SmoothedNormals.Length)
                 {
                     var n = _model.SmoothedNormals[vi];
-                    buf.Add(n[0]);
-                    buf.Add(n[1]);
-                    buf.Add(n[2]);
+                    buf.Add(n[0]); buf.Add(n[1]); buf.Add(n[2]);
                 }
                 else
                 {
-                    buf.Add(0f);
-                    buf.Add(1f);
-                    buf.Add(0f);
+                    buf.Add(0f); buf.Add(1f); buf.Add(0f);
                 }
 
-                // texcoord (2 floats @ offset 24)
                 if (useTex && (uint)ti < (uint)_model.TexCoords.Length)
                 {
                     var tc = _model.TexCoords[ti];
-                    buf.Add(tc[0]);
-                    buf.Add(1f - tc[1]);
+                    buf.Add(tc[0]); buf.Add(1f - tc[1]);
                 }
                 else
                 {
-                    buf.Add(0f);
-                    buf.Add(0f);
+                    buf.Add(0f); buf.Add(0f);
                 }
             }
         }
 
         float[] data = buf.ToArray();
         _modelVertexCount = data.Length / 8;
-        uint[] ids = new uint[1];
-        GL.GenBuffers(1, ids);
-        GL.BindBuffer(BufferTarget.ArrayBuffer, ids[0]);
-        BufferFloatData(BufferTarget.ArrayBuffer, data, BufferUsageHint.StaticDraw);
+        _modelVbo = GL.GenBuffer();
+        GL.BindBuffer(BufferTarget.ArrayBuffer, _modelVbo);
+        GlslUtils.BufferFloatData(BufferTarget.ArrayBuffer, data, BufferUsageHint.StaticDraw);
         GL.BindBuffer(BufferTarget.ArrayBuffer, 0);
-        _modelVbo = ids[0];
+        _modelVao = GlslUtils.CreateBallVao(_modelVbo);
 
         _vboReady = true;
     }
 
-    // ── Helpers ─────────────────────────────────────────────────────────
-
-    /// <summary>
-    /// Convert OpenGL column-major float[16] to OpenTK Matrix4.
-    /// OpenTK Matrix4 stores column-major: Row0 = Column0, Row1 = Column1, etc.
-    /// </summary>
     private static Matrix4 ToMatrix4(float[] m)
     {
         return new Matrix4(
@@ -523,18 +460,5 @@ internal sealed class BallRenderer
             m[4], m[5], m[6], m[7],
             m[8], m[9], m[10], m[11],
             m[12], m[13], m[14], m[15]);
-    }
-
-    private static void BufferFloatData(BufferTarget target, float[] data, BufferUsageHint usage)
-    {
-        var handle = GCHandle.Alloc(data, GCHandleType.Pinned);
-        try
-        {
-            GL.BufferData(target, data.Length * sizeof(float), handle.AddrOfPinnedObject(), usage);
-        }
-        finally
-        {
-            handle.Free();
-        }
     }
 }

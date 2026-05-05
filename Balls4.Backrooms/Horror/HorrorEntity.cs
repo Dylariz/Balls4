@@ -1,6 +1,7 @@
-﻿using Balls4.Backrooms.Physics;
+using Balls4.Backrooms.Physics;
 using Balls4.Backrooms.Rendering;
 using OpenTK.Graphics.OpenGL;
+using OpenTK.Mathematics;
 
 namespace Balls4.Backrooms.Horror;
 
@@ -34,31 +35,25 @@ internal abstract class HorrorEntity
     public float StartPosX, StartPosY, StartPosZ;
     public float TargetPosX, TargetPosY, TargetPosZ;
 
-    // Grace period после отвода взгляда
     private float _graceTimer;
     private const float GraceDuration = 1.5f;
 
-    // Сколько gaze-прогресса "помним"
     private float _preservedGaze;
 
-    // Время в Idle без перехода в Watched — для автреспавна
     public float IdleTimer;
 
-    // Ждёт респавн (Spawner подхватит)
     public bool NeedsReposition;
 
-    // Кулдаун перед следующей попыткой репозиции (ставится спавнером при фейле)
     public float RepositionCooldown;
 
-    // Игрок хоть раз посмотрел на монстра (Idle→Watched)
     public bool WasSeenByPlayer;
 
     // -- Абстрактные методы ------------------------------------------------
 
     public abstract void OnInitialize();
-    public abstract void DrawIdle(float time);
-    public abstract void DrawWatched(float time, float gazeProgress);
-    public abstract void DrawCharging(float time, float chargeProgress);
+    public abstract void DrawIdle(float time, ref Matrix4 baseModel);
+    public abstract void DrawWatched(float time, float gazeProgress, ref Matrix4 baseModel);
+    public abstract void DrawCharging(float time, float chargeProgress, ref Matrix4 baseModel);
     public abstract float GetGazeThreshold();
     public abstract float GetChargeSpeed();
     public abstract void OnTriggerJumpscare();
@@ -77,9 +72,7 @@ internal abstract class HorrorEntity
         float dz = entityZ - camEyeZ;
         float len = MathF.Sqrt(dx * dx + dy * dy + dz * dz);
         if (len < 0.001f) return 1f;
-        dx /= len;
-        dy /= len;
-        dz /= len;
+        dx /= len; dy /= len; dz /= len;
 
         return fwdX * dx + fwdZ * dz;
     }
@@ -91,8 +84,6 @@ internal abstract class HorrorEntity
             entityX, entityY, entityZ);
     }
 
-    // -- Расстояние от камеры в XZ -----------------------------------------
-
     public float DistToCameraXZ(float camEyeX, float camEyeZ)
     {
         float dx = PosX - camEyeX;
@@ -100,16 +91,11 @@ internal abstract class HorrorEntity
         return MathF.Sqrt(dx * dx + dz * dz);
     }
 
-    // -- Респавн в новую позицию (вызывает Spawner) ------------------------
-
     public void Reposition(float x, float y, float z)
     {
-        PosX = x;
-        PosY = y;
-        PosZ = z;
+        PosX = x; PosY = y; PosZ = z;
         State = HorrorState.Hidden;
-        IdleTimer = 0f;
-        Alpha = 1f;
+        IdleTimer = 0f; Alpha = 1f;
         NeedsReposition = false;
     }
 
@@ -129,8 +115,6 @@ internal abstract class HorrorEntity
             case HorrorState.Hidden:
                 if (dot < 0.3f)
                     State = HorrorState.Idle;
-
-                // Слишком далеко — нужен респавн ближе
                 if (distToCam > 40f)
                     NeedsReposition = true;
                 break;
@@ -147,14 +131,9 @@ internal abstract class HorrorEntity
                 else
                 {
                     IdleTimer += dt;
-                    // 15с в Idle и никто не посмотрел — пододвинуть ближе
-                    if (IdleTimer > 25f)
-                        NeedsReposition = true;
-                    // Уехал далеко
-                    if (distToCam > 40f)
-                        NeedsReposition = true;
+                    if (IdleTimer > 25f) NeedsReposition = true;
+                    if (distToCam > 40f) NeedsReposition = true;
                 }
-
                 break;
 
             case HorrorState.Watched:
@@ -167,12 +146,8 @@ internal abstract class HorrorEntity
                     if (GazeTimer >= GetGazeThreshold())
                     {
                         State = HorrorState.Charging;
-                        StartPosX = PosX;
-                        StartPosY = PosY;
-                        StartPosZ = PosZ;
-                        TargetPosX = ball.X;
-                        TargetPosY = ball.Y;
-                        TargetPosZ = ball.Z;
+                        StartPosX = PosX; StartPosY = PosY; StartPosZ = PosZ;
+                        TargetPosX = ball.X; TargetPosY = ball.Y; TargetPosZ = ball.Z;
                         float dist = MathF.Sqrt(
                             (TargetPosX - StartPosX) * (TargetPosX - StartPosX) +
                             (TargetPosY - StartPosY) * (TargetPosY - StartPosY) +
@@ -186,13 +161,9 @@ internal abstract class HorrorEntity
                     _graceTimer += dt;
                     float decayRate = dot < 0.3f ? 0.5f : 0.2f;
                     _preservedGaze = Math.Max(0f, _preservedGaze - dt * decayRate * GetGazeThreshold());
-
                     if (_graceTimer >= GraceDuration)
-                    {
                         State = HorrorState.Dissolving;
-                    }
                 }
-
                 break;
 
             case HorrorState.Charging:
@@ -202,24 +173,20 @@ internal abstract class HorrorEntity
                 PosX = StartPosX + (TargetPosX - StartPosX) * easeIn;
                 PosY = StartPosY + (TargetPosY - StartPosY) * easeIn;
                 PosZ = StartPosZ + (TargetPosZ - StartPosZ) * easeIn;
-
                 if (progress >= 1f)
                 {
                     State = HorrorState.Jumpscare;
                     OnTriggerJumpscare();
                 }
-
                 break;
 
             case HorrorState.Dissolving:
                 Alpha -= dt / 1.0f;
                 if (Alpha <= 0f)
                 {
-                    Alpha = 0f;
-                    IsActive = false;
+                    Alpha = 0f; IsActive = false;
                     _preservedGaze = 0f;
                 }
-
                 break;
 
             case HorrorState.Jumpscare:
@@ -229,37 +196,36 @@ internal abstract class HorrorEntity
 
     // -- Draw --------------------------------------------------------------
 
-    public void Draw(float time, float camEyeX, float camEyeZ)
+    public void Draw(float time, float camEyeX, float camEyeZ,
+        EntityShader? shader, ref Matrix4 baseModelMatrix)
     {
         if (!IsActive) return;
         if (State == HorrorState.Jumpscare) return;
 
-        GL.PushMatrix();
-        GL.Translate(PosX, PosY, PosZ);
-
-        float dx = camEyeX - PosX;
-        float dz = camEyeZ - PosZ;
-        float yawDeg = MathF.Atan2(dx, dz) * 180f / MathF.PI;
-        GL.Rotate(yawDeg, 0f, 1f, 0f);
+        if (shader != null && shader.Ready)
+        {
+            shader.SetModelMatrix(ref baseModelMatrix);
+        }
+        // Core: skip draw without shader
 
         switch (State)
         {
-            case HorrorState.Hidden:
-                break;
-            case HorrorState.Idle:
-                DrawIdle(time);
-                break;
-            case HorrorState.Watched:
-                DrawWatched(time, GazeTimer / GetGazeThreshold());
-                break;
-            case HorrorState.Charging:
-                DrawCharging(time, Math.Clamp(ChargeTimer / ChargeDuration, 0f, 1f));
-                break;
-            case HorrorState.Dissolving:
-                DrawIdle(time);
-                break;
+            case HorrorState.Hidden: break;
+            case HorrorState.Idle: DrawIdle(time, ref baseModelMatrix); break;
+            case HorrorState.Watched: DrawWatched(time, GazeTimer / GetGazeThreshold(), ref baseModelMatrix); break;
+            case HorrorState.Charging: DrawCharging(time, Math.Clamp(ChargeTimer / ChargeDuration, 0f, 1f), ref baseModelMatrix); break;
+            case HorrorState.Dissolving: DrawIdle(time, ref baseModelMatrix); break;
         }
 
-        GL.PopMatrix();
+            }
+
+    /// <summary>Вычислить матрицу модели (billboard к камере).</summary>
+    public Matrix4 GetModelMatrix(float camEyeX, float camEyeZ)
+    {
+        float dx = camEyeX - PosX;
+        float dz = camEyeZ - PosZ;
+        float yawDeg = MathF.Atan2(dx, dz) * 180f / MathF.PI;
+        return Matrix4.CreateRotationY(yawDeg * MathF.PI / 180f)
+             * Matrix4.CreateTranslation(PosX, PosY, PosZ);
     }
 }

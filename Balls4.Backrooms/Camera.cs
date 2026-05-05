@@ -1,4 +1,5 @@
 using OpenTK.Graphics.OpenGL;
+using OpenTK.Mathematics;
 
 namespace Balls4.Backrooms;
 
@@ -29,6 +30,10 @@ internal sealed class Camera
     public float EyeY { get; private set; }
 
     public float EyeZ { get; private set; }
+
+    public float TargetX { get; private set; }
+    public float TargetY { get; private set; }
+    public float TargetZ { get; private set; }
 
     /// <summary>
     /// Устанавливает матрицу вида: орбита вокруг точки (tx, ty, tz).
@@ -69,6 +74,7 @@ internal sealed class Camera
 
         // Цель орбиты — чуть выше мяча, но не выше потолка
         float ly = ty + LookAtOffsetY;
+            TargetX = tx; TargetY = ly; TargetZ = tz;
         if (ceilingY < float.MaxValue)
             ly = Math.Min(ly, ceilingY - 0.55f);
 
@@ -102,10 +108,17 @@ internal sealed class Camera
         if (ceilingY < float.MaxValue && EyeY > ceilingY - 0.5f)
             EyeY = ceilingY - 0.5f;
 
-        GL.Translate(0f, 0f, -dist);
-        GL.Rotate(RotX, 1f, 0f, 0f);
-        GL.Rotate(RotY, 0f, 1f, 0f);
-        GL.Translate(-tx, -ly, -tz);
+    }
+
+    /// <summary>
+    /// Возвращает view matrix через LookAt: из Eye к Target.
+    /// </summary>
+    public Matrix4 GetViewMatrix()
+    {
+        return Matrix4.LookAt(
+            new Vector3(EyeX, EyeY, EyeZ),
+            new Vector3(TargetX, TargetY, TargetZ),
+            Vector3.UnitY);
     }
 
     /// <summary>Горизонтальное направление «вперёд» (XZ), нормализовано.</summary>

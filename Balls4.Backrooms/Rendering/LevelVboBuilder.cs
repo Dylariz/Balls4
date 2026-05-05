@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Balls4.Backrooms.Textures;
 using OpenTK.Graphics.OpenGL;
+using OpenTK.Mathematics;
 
 namespace Balls4.Backrooms.Rendering;
 
@@ -80,6 +81,7 @@ internal sealed class LevelVboBuilder
 
         cell.VboId = ids[0];
         cell.VertexCount = data.Length / Stride;
+        cell.VaoId = GlslUtils.CreateLevelVao((int)cell.VboId);
 
         // VBO светильников (8-float format, no AO)
         if (cell.Lights.Count > 0)
@@ -105,6 +107,7 @@ internal sealed class LevelVboBuilder
 
             cell.LightVboId = lIds[0];
             cell.LightVertexCount = lData.Length / 8;
+            cell.LightVaoId = GlslUtils.CreateLightVao((int)cell.LightVboId);
         }
     }
 
@@ -114,28 +117,20 @@ internal sealed class LevelVboBuilder
     {
         GL.Disable(EnableCap.CullFace);
 
-        GL.EnableClientState(ArrayCap.VertexArray);
-        GL.EnableClientState(ArrayCap.NormalArray);
-        GL.EnableClientState(ArrayCap.TextureCoordArray);
-
         foreach (var cell in _renderCells)
         {
-            if (cell.VboId == 0) continue;
-            GL.BindBuffer(BufferTarget.ArrayBuffer, cell.VboId);
-            GL.VertexPointer(3, VertexPointerType.Float, 36, IntPtr.Zero);
-            GL.NormalPointer(NormalPointerType.Float, 36, (IntPtr)12);
-            GL.TexCoordPointer(3, TexCoordPointerType.Float, 36, (IntPtr)24);
+            if (cell.VaoId == 0) continue;
+            GL.BindVertexArray(cell.VaoId);
 
             // Пол
             if (cell.FloorCount > 0)
             {
-                BindOrDisable(FloorTex);
+                BindTexture(FloorTex);
                 if (shader != null)
                 {
                     shader.SetTint(0.82f, 0.72f, 0.52f);
                     shader.EnableNormalMap(FloorNormTex);
                 }
-                else GL.Color3(0.82f, 0.72f, 0.52f);
 
                 GL.DrawArrays(PrimitiveType.Triangles, cell.FloorStart, cell.FloorCount);
                 if (shader != null) shader.DisableNormalMap();
@@ -144,73 +139,71 @@ internal sealed class LevelVboBuilder
             // Потолок
             if (cell.CeilCount > 0)
             {
-                BindOrDisable(CeilingTex);
+                BindTexture(CeilingTex);
                 if (shader != null) shader.SetTint(0.75f, 0.72f, 0.65f);
-                else GL.Color3(0.75f, 0.72f, 0.65f);
                 GL.DrawArrays(PrimitiveType.Triangles, cell.CeilStart, cell.CeilCount);
             }
 
             // Стены
             if (cell.WallCount > 0)
             {
-                BindOrDisable(WallPaperTex);
+                BindTexture(WallPaperTex);
                 if (shader != null) shader.SetTint(0.95f, 0.88f, 0.62f);
-                else GL.Color3(0.95f, 0.88f, 0.62f);
                 GL.DrawArrays(PrimitiveType.Triangles, cell.WallStart, cell.WallCount);
             }
         }
 
-        GL.DisableClientState(ArrayCap.TextureCoordArray);
-        GL.DisableClientState(ArrayCap.NormalArray);
-        GL.DisableClientState(ArrayCap.VertexArray);
-        GL.BindBuffer(BufferTarget.ArrayBuffer, 0);
+        GL.BindVertexArray(0);
     }
 
-    public void DrawLightFixturesVbo()
+    private LightFixtureShader? _lightShader;
+
+    public void SetLightFixtureShader(LightFixtureShader shader) => _lightShader = shader;
+
+    public void DrawLightFixturesVbo(ref Matrix4 projMatrix, ref Matrix4 viewMatrix)
     {
         if (LightFixTex == null) return;
 
-        float[] emissive = [0.85f, 0.82f, 0.72f, 1f];
-        float[] noEmit = [0f, 0f, 0f, 1f];
-
-        GL.EnableClientState(ArrayCap.VertexArray);
-        GL.EnableClientState(ArrayCap.NormalArray);
-        GL.EnableClientState(ArrayCap.TextureCoordArray);
+        bool useShader = _lightShader != null && _lightShader.Ready;
+        if (useShader)
+            _lightShader!.Begin(ref projMatrix, ref viewMatrix);
 
         foreach (var cell in _renderCells)
         {
-            if (cell.LightVboId == 0) continue;
-            GL.BindBuffer(BufferTarget.ArrayBuffer, cell.LightVboId);
-            GL.VertexPointer(3, VertexPointerType.Float, 32, IntPtr.Zero);
-            GL.NormalPointer(NormalPointerType.Float, 32, (IntPtr)12);
-            GL.TexCoordPointer(2, TexCoordPointerType.Float, 32, (IntPtr)24);
+            if (cell.LightVaoId == 0) continue;
+            GL.BindVertexArray(cell.LightVaoId);
 
             // Emissive текстурированные панели
             if (cell.LightPanelCount > 0)
             {
-                GL.Material(TriangleFace.Front, MaterialParameter.Emission, emissive);
+                if (useShader)
+                {
+                    _lightShader!.SetEmissive(0.85f, 0.82f, 0.72f);
+                    _lightShader!.SetTint(1f, 1f, 1f, 1f);
+                }
+                // Core: shader required
+                GL.ActiveTexture(TextureUnit.Texture0);
                 GL.BindTexture(TextureTarget.Texture2D, LightFixTex.Id);
-                GL.Enable(EnableCap.Texture2D);
-                GL.Color3(1f, 1f, 1f);
                 GL.DrawArrays(PrimitiveType.Triangles, cell.LightPanelStart, cell.LightPanelCount);
-                GL.Disable(EnableCap.Texture2D);
             }
 
             // Боковины
             if (cell.LightSideCount > 0)
             {
-                GL.Material(TriangleFace.Front, MaterialParameter.Emission, noEmit);
-                GL.Color3(0.55f, 0.52f, 0.45f);
+                if (useShader)
+                {
+                    _lightShader!.SetEmissive(0f, 0f, 0f);
+                    _lightShader!.SetTint(0.55f, 0.52f, 0.45f, 1f);
+                }
+                // Core: shader required
                 GL.DrawArrays(PrimitiveType.Triangles, cell.LightSideStart, cell.LightSideCount);
             }
         }
 
-        GL.DisableClientState(ArrayCap.TextureCoordArray);
-        GL.DisableClientState(ArrayCap.NormalArray);
-        GL.DisableClientState(ArrayCap.VertexArray);
-        GL.BindBuffer(BufferTarget.ArrayBuffer, 0);
+        GL.BindVertexArray(0);
 
-        GL.Material(TriangleFace.Front, MaterialParameter.Emission, noEmit);
+        if (useShader)
+            _lightShader!.End();
     }
 
     // ── Стены ─────────────────────────────────────────────────────────
@@ -581,15 +574,22 @@ internal sealed class LevelVboBuilder
     internal static bool NearlyEqual(float a, float b, float eps = 1e-5f)
         => MathF.Abs(a - b) < eps;
 
+    internal static void BindTexture(GlTexture? tex)
+    {
+        if (tex != null)
+        {
+            GL.ActiveTexture(TextureUnit.Texture0);
+            GL.BindTexture(TextureTarget.Texture2D, tex.Id);
+        }
+    }
+
     internal static void BindOrDisable(GlTexture? tex)
     {
         if (tex == null)
         {
-            GL.Disable(EnableCap.Texture2D);
             return;
         }
 
-        GL.Enable(EnableCap.Texture2D);
         GL.BindTexture(TextureTarget.Texture2D, tex.Id);
     }
 

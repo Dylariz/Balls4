@@ -4,6 +4,7 @@ using Balls4.Backrooms.Physics;
 using Balls4.Backrooms.Rendering;
 using Balls4.Backrooms.Textures;
 using OpenTK.Graphics.OpenGL;
+using OpenTK.Mathematics;
 
 namespace Balls4.Backrooms.Scene;
 
@@ -17,12 +18,17 @@ internal sealed class HorrorScene
 
     private readonly Camera _camera = new();
     private readonly BallPhysics _ball = new();
-    private readonly LightingManager _lighting = new();
     private readonly BackroomsLevel _level = new();
     private readonly BallRenderer _ballRdr = new();
     private readonly HorrorSpawner _spawner = new();
     private readonly ShadowShader _shadowShader = new();
     private readonly PostProcessShader _postProcess = new();
+    private readonly LightFixtureShader _lightFixShader = new();
+    private readonly BallShader _ballShader = new();
+    private readonly EntityShader _entityShader = new();
+    private readonly ParticleShader _particleShader = new();
+    private readonly OverlayShader _overlayShader = new();
+    private readonly FlatColorShader _flatColorShader = new();
 
     // ── FBO ──────────────────────────────────────────────────────────────────
 
@@ -30,6 +36,12 @@ internal sealed class HorrorScene
     private int _fboColorTexture;
     private int _fboDepthRb;
     private int _fboWidth, _fboHeight;
+
+    // ── CPU матрицы (Core profile) ──────────────────────────────────────────
+
+    private Matrix4 _projMatrix;
+    private Matrix4 _viewMatrix;
+    private int _fsQuadVao;
 
     // ── Время ─────────────────────────────────────────────────────────────────
 
@@ -44,15 +56,26 @@ internal sealed class HorrorScene
 
     // Кэш позиций ламп — избегаем двойного вызова GetLightPositions() и аллокаций
     private float[] _cachedLightPositions = [];
-
+	
     // ── Инициализация ─────────────────────────────────────────────────────────
 
     public void Initialize()
     {
         ConfigureGl();
-        _lighting.Initialize();
         _shadowShader.Initialize();
         _postProcess.Initialize();
+        _lightFixShader.Initialize();
+        _ballShader.Initialize();
+        _entityShader.Initialize();
+        _particleShader.Initialize();
+        _overlayShader.Initialize();
+    _flatColorShader.Initialize();
+        _ballRdr.SetShader(_ballShader);
+        _ballRdr.SetFlatColorShader(_flatColorShader);
+        _spawner.SetEntityShader(_entityShader);
+        _spawner.SetParticleShader(_particleShader);
+        _spawner.SetOverlayShader(_overlayShader);
+    _spawner.SetFlatColorShader(_flatColorShader);
         LoadTextures();
         WireCollisions();
         LoadModel();
@@ -69,21 +92,16 @@ internal sealed class HorrorScene
     private static void ConfigureGl()
     {
         GL.Enable(EnableCap.DepthTest);
-        GL.Enable(EnableCap.Normalize);
-        GL.Enable(EnableCap.Blend);
-        GL.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
         GL.Enable(EnableCap.CullFace);
         GL.CullFace(TriangleFace.Back);
         GL.FrontFace(FrontFaceDirection.Ccw);
         GL.ClearColor(0.02f, 0.02f, 0.02f, 1f);
-
-        // Текстура × vertex color × lighting
-        GL.TexEnv(TextureEnvTarget.TextureEnv, TextureEnvParameter.TextureEnvMode, (int)TextureEnvMode.Modulate);
     }
 
     private void LoadTextures()
     {
         _level.Initialize();
+        _level.SetLightFixtureShader(_lightFixShader);
     }
 
     private void LoadModel()
@@ -100,6 +118,8 @@ internal sealed class HorrorScene
     }
 
     // ── Обновление ────────────────────────────────────────────────────────────
+
+    public void BeginFrame(Matrix4 projMatrix) => _projMatrix = projMatrix;
 
     public void Update()
     {
@@ -179,24 +199,22 @@ internal sealed class HorrorScene
         GL.BindFramebuffer(FramebufferTarget.Framebuffer, _fbo);
 
         GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
-        GL.LoadIdentity();
 
         _level.Update(_ball.X, _ball.Z);
         _cachedLightPositions = _level.GetLightPositions();
-        _lighting.AllLightPositions = _cachedLightPositions;
 
         float ceilY = _level.GetCeilingY(_ball.X, _ball.Y, _ball.Z);
         _camera.Apply(_ball.X, _ball.Y, _ball.Z,
             (x, y, z) => _level.IsInsideLevel(x, y, z), ceilY);
-
-        _lighting.Update(_time, _camera.EyeX, _camera.EyeY, _camera.EyeZ);
 
         int lightCount = _cachedLightPositions.Length / 4;
         float flicker = 0.88f + 0.12f * MathF.Sin(_time * 11.7f) * MathF.Sin(_time * 3.3f);
 
         if (_shadowShader.Ready)
         {
-            _shadowShader.Begin(flicker,
+            _viewMatrix = _camera.GetViewMatrix();
+            _shadowShader.Begin(ref _projMatrix, ref _viewMatrix,
+                flicker,
                 _ball.X, _ball.Y, _ball.Z, World.BallRadius,
                 _cachedLightPositions, lightCount,
                 _camera.EyeX, _camera.EyeY, _camera.EyeZ);
@@ -207,12 +225,18 @@ internal sealed class HorrorScene
         if (_shadowShader.Ready)
             _shadowShader.End();
 
-        _level.DrawLights();
+        _level.DrawLights(ref _projMatrix, ref _viewMatrix);
 
-        GL.Enable(EnableCap.CullFace);
-        _ballRdr.Draw(_ball);
+        GL.Disable(EnableCap.CullFace);
+ _ballRdr.Draw(_ball, ref _projMatrix, ref _viewMatrix,
+ _cachedLightPositions, _camera.EyeX, _camera.EyeY, _camera.EyeZ);
+ GL.Enable(EnableCap.CullFace);
 
-        _spawner.Draw(_time, _camera.EyeX, _camera.EyeZ);
+ GL.Enable(EnableCap.Blend);
+        GL.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
+        _spawner.Draw(_time, _camera.EyeX, _camera.EyeZ,
+			ref _projMatrix, ref _viewMatrix, _cachedLightPositions);
+        GL.Disable(EnableCap.Blend);
 
         // ── Pass 2: постпроцесс на экран ────────────────────────────
         GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
@@ -222,48 +246,34 @@ internal sealed class HorrorScene
 
         GL.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
         GL.Disable(EnableCap.DepthTest);
-        GL.Disable(EnableCap.Lighting);
         GL.Disable(EnableCap.CullFace);
 
-        GL.Enable(EnableCap.Texture2D);
+        GL.ActiveTexture(TextureUnit.Texture0);
         GL.BindTexture(TextureTarget.Texture2D, _fboColorTexture);
 
         if (_postProcess.Ready)
+        {
+            Matrix4 orthoProj = Matrix4.CreateOrthographicOffCenter(0, 1, 0, 1, -1, 1);
+            Matrix4 identity = Matrix4.Identity;
             _postProcess.Begin(_time, entityProximity, redTint, vpW, vpH);
 
-        GL.MatrixMode(MatrixMode.Projection);
-        GL.PushMatrix();
-        GL.LoadIdentity();
-        GL.Ortho(0, 1, 0, 1, -1, 1);
-        GL.MatrixMode(MatrixMode.Modelview);
-        GL.PushMatrix();
-        GL.LoadIdentity();
+            // Fullscreen quad VAO из GlslUtils
+            if (_fsQuadVao == 0)
+                (_fsQuadVao, _, _) = GlslUtils.CreateFullscreenQuadVao();
+            GL.BindVertexArray(_fsQuadVao);
+            GL.DrawElements(PrimitiveType.Triangles, 6, DrawElementsType.UnsignedInt, 0);
+            GL.BindVertexArray(0);
 
-        GL.Color3(1f, 1f, 1f);
-        GL.Begin(PrimitiveType.Quads);
-        GL.TexCoord2(0f, 0f); GL.Vertex3(0f, 0f, 0f);
-        GL.TexCoord2(1f, 0f); GL.Vertex3(1f, 0f, 0f);
-        GL.TexCoord2(1f, 1f); GL.Vertex3(1f, 1f, 0f);
-        GL.TexCoord2(0f, 1f); GL.Vertex3(0f, 1f, 0f);
-        GL.End();
-
-        GL.PopMatrix();
-        GL.MatrixMode(MatrixMode.Projection);
-        GL.PopMatrix();
-        GL.MatrixMode(MatrixMode.Modelview);
-
-        if (_postProcess.Ready)
             _postProcess.End();
+        }
 
         GL.BindTexture(TextureTarget.Texture2D, 0);
-        GL.Disable(EnableCap.Texture2D);
         GL.Enable(EnableCap.DepthTest);
-        GL.Enable(EnableCap.Lighting);
         GL.Enable(EnableCap.CullFace);
 
         // Jumpscare overlay (поверх постпроцесса)
         if (_spawner.WantsJumpscare)
-            _spawner.DrawJumpscareOverlay(_time);
+            _spawner.DrawJumpscareOverlay(_time, flashFrame: true, ref _projMatrix, ref _viewMatrix);
     }
 
     // ── Ввод ──────────────────────────────────────────────────────────────────
