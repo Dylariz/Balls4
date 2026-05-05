@@ -1,6 +1,6 @@
-# Backrooms
+# Balls4 - Backrooms
 
-Interactive 3D «Backrooms» — infinite procedurally generated liminal space with a physics ball and a horror entity that watches you.
+Interactive 3D «Balls4 - Backrooms» — infinite procedurally generated liminal space with a physics ball and a horror entity that watches you.
 
 ![.NET 10](https://img.shields.io/badge/.NET-10.0-blue)
 ![OpenTK 4.9](https://img.shields.io/badge/OpenTK-4.9.4-green)
@@ -27,7 +27,6 @@ You're in the Backrooms — endless yellow rooms and corridors with flickering f
 | Scroll | Zoom in / out |
 | WASD | Push the ball |
 | Space | Kick the ball |
-| R | Respawn ball + reset camera |
 | F11 | Toggle fullscreen |
 
 > Click the window to capture the mouse. Alt-tab to release.
