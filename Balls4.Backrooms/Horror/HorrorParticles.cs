@@ -44,12 +44,18 @@ internal sealed class HorrorParticles
     private int _pointVbo;
     private int _pointVao;
     private float[] _quadBuf = new float[MaxFog * 6 * 8]; // 6 verts * (pos3+color4+size1)
-    private float[] _pointBuf = new float[MaxSparks * 8];  // 1 vert * (pos3+color4+size1)
+    private float[] _pointBuf = new float[MaxSparks * 8]; // 1 vert * (pos3+color4+size1)
     private bool _initialized;
 
     private ParticleShader? _shader;
 
     public void SetShader(ParticleShader shader) => _shader = shader;
+
+    /// <summary>Количество живых партиклов.</summary>
+    public int ParticleCount => _count;
+
+    /// <summary>Fadeout полностью завершён.</summary>
+    public bool IsFadeDone => !_fadingOut && _fadeTimer <= 0f && _count == 0;
 
     private void EnsureVbo()
     {
@@ -93,11 +99,6 @@ internal sealed class HorrorParticles
         _fadingOut = true;
         _fadeTimer = FadeOutDuration;
     }
-
-    public bool IsFullyFadedOut => _fadingOut && _fadeTimer <= 0f;
-
-    /// <summary>Фейдтаймер истёк (партиклы ещё догорают, но новые не спавнятся).</summary>
-    public bool HasFadeTimerExpired => !_fadingOut && _fadeTimer <= 0f && _count > 0;
 
     public void Update(float dt, float entityX, float entityY, float entityZ,
         HorrorEntity.HorrorState state, float intensity, float camEyeX, float camEyeZ)

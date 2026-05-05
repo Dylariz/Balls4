@@ -74,9 +74,9 @@ internal sealed class Camera
 
         // Цель орбиты — чуть выше мяча, но не выше потолка
         float ly = ty + LookAtOffsetY;
-            TargetX = tx; TargetY = ly; TargetZ = tz;
-        if (ceilingY < float.MaxValue)
+            if (ceilingY < float.MaxValue)
             ly = Math.Min(ly, ceilingY - 0.55f);
+        TargetX = tx; TargetY = ly; TargetZ = tz;
 
         // Из обратной матрицы M⁻¹ = T(tgt)·Ry(-yaw)·Rx(-pitch)·T(0,0,dist)
         EyeX = tx - dist * cosP * sinY;

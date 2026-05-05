@@ -54,10 +54,10 @@ internal sealed class LevelApi
         using (var panelBrush = new SolidBrush(Color.FromArgb(255, 250, 240)))
             g.FillRectangle(panelBrush, 8, 8, w - 16, h - 16);
 
-        using (var linePen = new Pen(Color.FromArgb(160, 155, 145), 1.5f))
+        using (var linePen = new Pen(Color.FromArgb(35, 30, 25), 2f))
         {
-            g.DrawLine(linePen, w / 2, 8, w / 2, h - 8);
-            g.DrawLine(linePen, 8, h / 2, w - 8, h / 2);
+            g.DrawLine(linePen, w / 2, 3, w / 2, h - 3);
+            g.DrawLine(linePen, 3, h / 2, w - 3, h / 2);
         }
 
         using (var glow = new SolidBrush(Color.FromArgb(30, 255, 255, 240)))

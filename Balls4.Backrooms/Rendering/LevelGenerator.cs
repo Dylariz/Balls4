@@ -19,6 +19,7 @@ internal sealed class LevelGenerator
 
     private readonly Dictionary<(int, int), CellData> _cells;
     private readonly List<LightFixture> _visibleLights;
+    private readonly uint _seed;
 
     public LevelGenerator(
         Dictionary<(int, int), CellData> cells,
@@ -26,6 +27,7 @@ internal sealed class LevelGenerator
     {
         _cells = cells;
         _visibleLights = visibleLights;
+        _seed = (uint)Random.Shared.Next();
     }
 
     public void EnsureRoomBox(int cx, int cz)
@@ -159,9 +161,9 @@ internal sealed class LevelGenerator
             });
     }
 
-    public static uint Hash(int x, int z, int salt)
+    public uint Hash(int x, int z, int salt)
     {
-        uint h = (uint)(x * 1664525 + z * 1013904223 + salt * 22695477);
+        uint h = _seed ^ (uint)(x * 1664525 + z * 1013904223 + salt * 22695477);
         h ^= h >> 17;
         h *= 0xbf324c81u;
         h ^= h >> 13;

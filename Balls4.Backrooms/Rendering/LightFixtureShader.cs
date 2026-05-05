@@ -57,7 +57,7 @@ out vec4 FragColor;
 void main()
 {
     vec4 tex = texture(uTexture, vTexCoord);
-    vec3 color = uTint.rgb * tex.rgb + uEmissive;
+    vec3 color = (uTint.rgb + uEmissive) * tex.rgb;
     FragColor = vec4(color, uTint.a);
 }
 """;
