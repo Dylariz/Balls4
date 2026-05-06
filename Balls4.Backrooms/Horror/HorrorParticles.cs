@@ -184,7 +184,7 @@ internal sealed class HorrorParticles
         while (sparkAccum >= 1f && _count < TotalMax)
         {
             sparkAccum -= 1f;
-            SpawnSpark(entityX, entityY, entityZ, state);
+            SpawnSpark(entityX, entityY, entityZ);
         }
 
         // Физика
@@ -248,7 +248,7 @@ internal sealed class HorrorParticles
         };
     }
 
-    private void SpawnSpark(float ex, float ey, float ez, HorrorEntity.HorrorState state)
+    private void SpawnSpark(float ex, float ey, float ez)
     {
         float angle = Random.Shared.NextSingle() * MathF.PI * 2f;
         float speed = 1.5f + Random.Shared.NextSingle() * 3.5f;

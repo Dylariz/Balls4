@@ -20,7 +20,8 @@ internal sealed class WatcherEntity : HorrorEntity
 
     private EntityShader? _shader;
 
-    public override float GetGazeThreshold() => 4.0f;
+    public override float GetDissolveThreshold() => 1.5f;
+    public override float GetGazeThreshold() => 3.5f;
     public override float GetChargeSpeed() => 120f;
 
     private const float D = 0.2f;
@@ -52,11 +53,11 @@ internal sealed class WatcherEntity : HorrorEntity
         float torsoTop = 3.1f, torsoBot = 1.7f, torsoHW = 0.3f;
         EmitExtrudedQuad(buf, -torsoHW, torsoBot, torsoHW, torsoTop);
 
-        EmitArmVbo(buf, -torsoHW, torsoTop, -0.35f, 1.5f, 15f);
-        EmitArmVbo(buf, torsoHW, torsoTop, 0.35f, 1.5f, -15f);
+        EmitArmVbo(buf, -torsoHW, torsoTop, 1.5f);
+        EmitArmVbo(buf, torsoHW, torsoTop, 1.5f);
 
-        EmitLegVbo(buf, -0.15f, torsoBot, -0.2f, 1.8f);
-        EmitLegVbo(buf, 0.15f, torsoBot, 0.2f, 1.8f);
+        EmitLegVbo(buf, -0.15f, torsoBot, 1.8f);
+        EmitLegVbo(buf, 0.15f, torsoBot, 1.8f);
 
         _bodyVertexCount = buf.Count / 6;
         float[] data = buf.ToArray();
@@ -176,14 +177,14 @@ internal sealed class WatcherEntity : HorrorEntity
         EmitVert(buf, x0, y0, D, 0f, -1f, 0f);
     }
 
-    private static void EmitArmVbo(List<float> buf, float startX, float topY, float endX, float length, float angle)
+    private static void EmitArmVbo(List<float> buf, float startX, float topY, float length)
     {
         float bw = 0.075f;
         float tipY = topY - length;
         EmitExtrudedQuad(buf, startX - bw, tipY, startX + bw, topY);
     }
 
-    private static void EmitLegVbo(List<float> buf, float topX, float topY, float botX, float length)
+    private static void EmitLegVbo(List<float> buf, float topX, float topY, float length)
     {
         float bw = 0.075f;
         float botY = topY - length;

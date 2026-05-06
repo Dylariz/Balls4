@@ -1,14 +1,17 @@
 using Balls4.Backrooms.Physics;
 using Balls4.Backrooms.Rendering;
-using OpenTK.Graphics.OpenGL;
 using OpenTK.Mathematics;
 
 namespace Balls4.Backrooms.Horror;
 
 /// <summary>
 /// Абстрактная база для хоррор-сущностей. Конечный автомат,
-/// обнаружение взгляда (с проверкой стены), billboard-поворот к камере,
-/// grace period, автореспавн поблизости если игрок не замечает.
+/// обнаружение взгляда (с проверкой стены), billboard-поворот к камере.
+///
+/// Правила взгляда:
+///   GazeTimer < DissolveThreshold (~1.5с) + отвод → Idle (монстр жив, продолжает преследовать)
+///   DissolveThreshold ≤ GazeTimer < GazeThreshold (~3.5с) + отвод → Dissolving (умирает, ролл нового)
+///   GazeTimer ≥ GazeThreshold (~3.5с) → Charging → Jumpscare (агр, убивает игрока)
 /// </summary>
 internal abstract class HorrorEntity
 {
@@ -36,8 +39,7 @@ internal abstract class HorrorEntity
     public float TargetPosX, TargetPosY, TargetPosZ;
 
     private float _graceTimer;
-    private const float GraceDuration = 1f;
-    private const float DissolveGrace = 2f;
+    private const float GraceDuration = 1.5f;
 
     private float _preservedGaze;
     private float _unwatchedTimer;
@@ -56,6 +58,9 @@ internal abstract class HorrorEntity
     public abstract void DrawIdle(float time, ref Matrix4 baseModel);
     public abstract void DrawWatched(float time, float gazeProgress, ref Matrix4 baseModel);
     public abstract void DrawCharging(float time, float chargeProgress, ref Matrix4 baseModel);
+    /// <summary>Порог взгляда для растворения: смотрели дольше → отвод = смерть монстра.</summary>
+    public abstract float GetDissolveThreshold();
+    /// <summary>Порог взгляда для агра: смотрели дольше → Charging → Jumpscare.</summary>
     public abstract float GetGazeThreshold();
     public abstract float GetChargeSpeed();
     public abstract void OnTriggerJumpscare();
@@ -74,7 +79,8 @@ internal abstract class HorrorEntity
         float dz = entityZ - camEyeZ;
         float len = MathF.Sqrt(dx * dx + dy * dy + dz * dz);
         if (len < 0.001f) return 1f;
-        dx /= len; dy /= len; dz /= len;
+        dx /= len;
+        dz /= len;
 
         return fwdX * dx + fwdZ * dz;
     }
@@ -99,12 +105,13 @@ internal abstract class HorrorEntity
         State = HorrorState.Hidden;
         IdleTimer = 0f; Alpha = 1f;
         NeedsReposition = false;
+        GazeTimer = 0f; _preservedGaze = 0f;
     }
 
     private void Transition(HorrorState newState)
     {
         if (State == newState) return;
-        Console.WriteLine($"[Horror] {State} -> {newState} (pos=({PosX:F1},{PosY:F1},{PosZ:F1}))");
+        if (World.DebugLog) Console.WriteLine($"[Horror] {State} -> {newState} (pos=({PosX:F1},{PosY:F1},{PosZ:F1}))");
         State = newState;
     }
 
@@ -135,6 +142,7 @@ internal abstract class HorrorEntity
                     WasSeenByPlayer = true;
                     GazeTimer = _preservedGaze;
                     _graceTimer = 0f;
+                    _unwatchedTimer = 0f;
                     IdleTimer = 0f;
                 }
                 else
@@ -172,16 +180,22 @@ internal abstract class HorrorEntity
                     _unwatchedTimer += dt;
                     float decayRate = dot < 0.3f ? 0.5f : 0.2f;
                     _preservedGaze = Math.Max(0f, _preservedGaze - dt * decayRate * GetGazeThreshold());
+
                     if (_graceTimer >= GraceDuration)
                     {
-                        // Короткий отвод взгляда — возвращаем в Idle, не убиваем
-                        Transition(HorrorState.Idle);
-                        IdleTimer = 0f;
-                    }
-                    if (_unwatchedTimer >= DissolveGrace)
-                    {
-                        // Долго не смотрели (4с) — растворяем
-                        Transition(HorrorState.Dissolving);
+                        float gazeAtBreak = _preservedGaze;
+
+                        if (gazeAtBreak >= GetDissolveThreshold())
+                        {
+                            // Смотрели достаточно долго → монстр растворяется, ролл нового
+                            Transition(HorrorState.Dissolving);
+                        }
+                        else
+                        {
+                            // Короткий взгляд → монстр жив, возвращается в Idle
+                            Transition(HorrorState.Idle);
+                            IdleTimer = 0f;
+                        }
                     }
                 }
                 break;
@@ -206,7 +220,7 @@ internal abstract class HorrorEntity
                 {
                     Alpha = 0f; IsActive = false;
                     _preservedGaze = 0f;
-                    Console.WriteLine("[Horror] Entity dissolved — IsActive=false");
+                    if (World.DebugLog) Console.WriteLine("[Horror] Entity dissolved — IsActive=false");
                 }
                 break;
 
@@ -227,7 +241,6 @@ internal abstract class HorrorEntity
         {
             shader.SetModelMatrix(ref baseModelMatrix);
         }
-        // Core: skip draw without shader
 
         switch (State)
         {

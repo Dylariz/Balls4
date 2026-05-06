@@ -7,21 +7,17 @@ internal sealed class LevelApi
     private readonly List<LightFixture> _visibleLights;
     private readonly Dictionary<(int, int), CellData> _cells;
     private readonly List<Box> _activeBoxes;
-    private readonly LevelVboBuilder _vboBuilder;
 
     private float[] _lightPosBuf = new float[64];
-    private readonly List<(float min, float max)> _wallSegBuf = new(8);
 
     public LevelApi(
         List<LightFixture> visibleLights,
         Dictionary<(int, int), CellData> cells,
-        List<Box> activeBoxes,
-        LevelVboBuilder vboBuilder)
+        List<Box> activeBoxes)
     {
         _visibleLights = visibleLights;
         _cells = cells;
         _activeBoxes = activeBoxes;
-        _vboBuilder = vboBuilder;
     }
 
     public float[] GetLightPositions()

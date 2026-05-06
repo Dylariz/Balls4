@@ -14,7 +14,6 @@ internal sealed class LightFixtureShader
     private int _uProj;
     private int _uView;
     private int _uModel;
-    private int _uTexture;
     private int _uEmissive;
     private int _uTint;
 
@@ -78,7 +77,7 @@ void main()
         _uProj = GL.GetUniformLocation(_program, "uProj");
         _uView = GL.GetUniformLocation(_program, "uView");
         _uModel = GL.GetUniformLocation(_program, "uModel");
-        _uTexture = GL.GetUniformLocation(_program, "uTexture");
+        GL.GetUniformLocation(_program, "uTexture");
         _uEmissive = GL.GetUniformLocation(_program, "uEmissive");
         _uTint = GL.GetUniformLocation(_program, "uTint");
 

@@ -18,7 +18,6 @@ internal sealed class LevelVboBuilder
     private readonly List<CellData> _renderCells;
     private readonly List<(float min, float max)> _wallSegBuf = new(8);
     private readonly List<(float min, float max)> _blockersBuf = new(16);
-    private readonly List<(float min, float max)> _subtractBuf = new(16);
 
     public GlTexture? WallPaperTex { get; set; }
     public GlTexture? FloorTex { get; set; }
@@ -52,7 +51,7 @@ internal sealed class LevelVboBuilder
         }
 
         cell.FloorStart = floorStart;
-        cell.FloorCount = buf.Count / Stride - floorStart;
+        cell.FloorCount = buf.Count / Stride;
 
         // Потолок
         int ceilStart = buf.Count / Stride;

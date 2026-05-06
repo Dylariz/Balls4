@@ -65,13 +65,9 @@ void main()
     vec2 uv = vTexCoord;
 
     float barrelK = 0.05 + uEntityProximity * 0.15;
+    float barrelScale = 1.0 / (1.0 + barrelK * 0.25);
+    uv = vec2(0.5) + (uv - vec2(0.5)) * barrelScale;
     uv = barrelDistort(uv, barrelK);
-
-    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0)
-    {
-        FragColor = vec4(0.0, 0.0, 0.0, 1.0);
-        return;
-    }
 
     float vhsStr = smoothstep(0.3, 0.8, uEntityProximity);
     float lineHash = hash(vec2(floor(uv.y * uResolution.y / 2.0), floor(uTime * 15.0)));
@@ -143,7 +139,7 @@ void main()
         GlslUtils.UniformMatrix4(_uTransform, ref identity);
 
         GL.Uniform1(_uTexture, 0);
-        GL.Uniform2(_uResolution, (float)width, (float)height);
+        GL.Uniform2(_uResolution, width, height);
         GL.Uniform1(_uTime, time);
         GL.Uniform1(_uEntityProximity, entityProximity);
         GL.Uniform1(_uRedTint, redTint);

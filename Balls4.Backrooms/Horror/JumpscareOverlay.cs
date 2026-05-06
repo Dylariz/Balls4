@@ -6,13 +6,14 @@ using OpenTK.Mathematics;
 namespace Balls4.Backrooms.Horror;
 
 /// <summary>
-/// Финальный оверлей-jumpscare. Анимированное лицо из GIF-атласа
-/// на дёргающемся динамическом фоне. 3с интенсивной анимации, затем Environment.Exit.
+/// Final jumpscare overlay. Animated face from GIF-atlas
+/// on a shaking dynamic background. 3.5s intense animation with fly-off ending, then Environment.Exit.
 /// </summary>
 internal sealed class JumpscareOverlay
 {
 	private bool _initialized;
 	private float _t;
+	private float _startTime = -1f;
 	private int _atlasTex;
 	private const float TotalDuration = 3.0f;
 
@@ -20,7 +21,7 @@ internal sealed class JumpscareOverlay
 	private const int AtlasCols = 10;
 	private const int AtlasRows = 10;
 	private const int TotalFrames = 100;
-	private const float FrameDuration = 0.06f;
+	private const float FrameDuration = TotalDuration / TotalFrames;
 
 	// VBO/VAO: fullscreen quad (pos2 + tc2 = 4 floats, stride=16)
 	private int _quadVbo;
@@ -39,6 +40,8 @@ internal sealed class JumpscareOverlay
 	private FlatColorShader? _flatShader;
 	private int _overlayQuadVao;
 	private int _overlayQuadVbo;
+	private Matrix4 _identityView;
+	private Matrix4 _orthoProj;
 
 	public void SetShader(OverlayShader shader) => _shader = shader;
 	public void SetFlatColorShader(FlatColorShader shader) => _flatShader = shader;
@@ -161,7 +164,8 @@ internal sealed class JumpscareOverlay
 		}
 	}
 
-	private void DynFlush(ref Matrix4 orthoProj, ref Matrix4 identity)
+	// Flush dynamic geometry through FlatColorShader, then re-bind overlay shader
+	private void DynFlush(ref Matrix4 viewMat)
 	{
 		if (_dynVertCount == 0) return;
 
@@ -170,14 +174,18 @@ internal sealed class JumpscareOverlay
 
 		bool useFlat = _flatShader != null && _flatShader.Ready;
 		if (useFlat)
-			_flatShader!.Begin(ref orthoProj, ref identity);
+			_flatShader!.Begin(ref _orthoProj, ref viewMat);
 
 		GL.BindVertexArray(_dynVao);
 		GL.DrawArrays(PrimitiveType.Triangles, 0, _dynVertCount);
 		GL.BindVertexArray(0);
 
 		if (useFlat)
+		{
 			_flatShader!.End();
+			if (_shader != null && _shader.Ready)
+				_shader.Begin(ref _orthoProj, ref _identityView);
+		}
 	}
 
 	// -- Draw --
@@ -188,7 +196,9 @@ internal sealed class JumpscareOverlay
 
 		EnsureGl();
 
-		_t += 0.016f;
+		if (_startTime < 0f)
+			_startTime = time;
+		_t = time - _startTime;
 
 		bool useShader = _shader != null && _shader.Ready;
 
@@ -197,124 +207,199 @@ internal sealed class JumpscareOverlay
 		GL.Enable(EnableCap.Blend);
 		GL.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
 
-		Matrix4 orthoProj = Matrix4.CreateOrthographicOffCenter(-0.5f, 0.5f, -0.5f, 0.5f, -1f, 1f);
-		Matrix4 identity = Matrix4.Identity;
+		_orthoProj = Matrix4.CreateOrthographicOffCenter(-0.5f, 0.5f, -0.5f, 0.5f, -1f, 1f);
+		_identityView = Matrix4.Identity;
 
 		if (useShader)
-			_shader!.Begin(ref orthoProj, ref identity);
+			_shader!.Begin(ref _orthoProj, ref _identityView);
 
 		float t = Math.Clamp(_t / TotalDuration, 0f, 1f);
 
-		// === Белая вспышка (<0.05) ===
-		if (_t < 0.05f)
+		// === Ending phase: sharp red rectangle shrink + rotate + fly off, dark background ===
+		if (t > 0.89f)
 		{
+			float flyT = Math.Clamp((t - 0.89f) / 0.11f, 0f, 1f);
+			// 7th-power ease: almost no movement, then instant snap
+			float ease = flyT * flyT * flyT * flyT * flyT * flyT * flyT;
+
 			if (useShader)
 			{
+				// Dark background
 				_shader!.SetAtlasUv(-1f, -1f, -1f, -1f);
-				_shader.SetEmissive(1f, 1f, 1f);
-				_shader.SetColor(1f, 1f, 1f, 1f);
+				_shader.SetEmissive(0f, 0f, 0f);
+				_shader.SetColor(0.02f, 0f, 0f, 1f);
+				Matrix4 bgId = Matrix4.Identity;
+				_shader.SetModelMatrix(ref bgId);
 				GL.BindVertexArray(_overlayQuadVao);
 				GL.DrawArrays(PrimitiveType.Triangles, 0, 6);
 				GL.BindVertexArray(0);
+
+				// Shrinking red rectangle flying away with rotation
+				float scale = 1f - ease;
+				if (scale > 0.005f)
+				{
+					// Fly diagonally (not to corner, ~60% toward top-right)
+					float flyX = ease * 0.9f;
+					float flyY = ease * 0.7f;
+					// Rotate to ~40 degrees at the end
+					float rotRad = ease * 40f * MathF.PI / 180f;
+
+					Matrix4 flyMat = Matrix4.CreateTranslation(flyX, flyY, 0f)
+						* Matrix4.CreateRotationZ(rotRad)
+						* Matrix4.CreateScale(scale, scale, 1f);
+
+					// Red filled rectangle
+					_shader.SetAtlasUv(-1f, -1f, -1f, -1f);
+					_shader.SetEmissive(0.15f, 0.01f, 0.01f);
+					_shader.SetColor(0.35f, 0.02f, 0.02f, 1f);
+					_shader.SetModelMatrix(ref flyMat);
+					GL.BindVertexArray(_overlayQuadVao);
+					GL.DrawArrays(PrimitiveType.Triangles, 0, 6);
+					GL.BindVertexArray(0);
+
+					// Bright edge glow
+					GL.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.One);
+					_shader.SetEmissive(0.6f, 0.06f, 0.04f);
+					_shader.SetColor(0.5f, 0.05f, 0.03f, 0.6f * (1f - ease));
+					_shader.SetModelMatrix(ref flyMat);
+					GL.BindVertexArray(_overlayQuadVao);
+					GL.DrawArrays(PrimitiveType.Triangles, 0, 6);
+					GL.BindVertexArray(0);
+					GL.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
+				}
 			}
 			goto end;
 		}
 
-		// === Динамический фон — рваные красно-чёрные вспышки ===
-		DrawBackground(t, time, useShader, ref orthoProj, ref identity);
+		// === White flash (<0.05) -- additive blend like fixed-pipeline Emission ===
+		if (_t < 0.05f)
+		{
+			if (useShader)
+			{
+				GL.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.One);
+				GL.BindVertexArray(_overlayQuadVao);
+				_shader!.SetAtlasUv(-1f, -1f, -1f, -1f);
+				_shader.SetEmissive(1f, 1f, 1f);
+				_shader.SetColor(1f, 1f, 1f, 1f);
+				Matrix4 id = Matrix4.Identity;
+				_shader.SetModelMatrix(ref id);
+				GL.DrawArrays(PrimitiveType.Triangles, 0, 6);
+				GL.BindVertexArray(0);
+				GL.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
+			}
+			goto end;
+		}
 
-		// Build transform matrix: shake + zoom + jitter + tilt
-		float shakeAmp = t < 0.3f ? t * 0.1f : 0.03f + (t - 0.3f) * 0.04f;
-		shakeAmp *= 1f + 2f * MathF.Sin(time * 47f);
+		// === Dynamic background -- ragged red-black flashes (no shake transform) ===
+		{
+			Matrix4 id = Matrix4.Identity;
+			DrawBackground(t, time, ref id);
+		}
+
+		// Build model matrix -- same order as original fixed-pipeline:
+		// shake -> jerk -> zoom -> image jitter -> tilt
+		// INTENSIFIED shaking: higher amplitude + rapid stutter + violent jerks
+		float shakeAmp = t < 0.3f ? t * 0.18f : 0.054f + (t - 0.3f) * 0.08f;
+		shakeAmp *= 1f + 3f * MathF.Sin(time * 67f);
+		// Stutter: rapid micro-freezes that make the shake feel violent
+		float stutter = 1f + 0.6f * MathF.Max(0f, MathF.Sin(time * 120f));
+		shakeAmp *= stutter;
 		float sx = (Random.Shared.NextSingle() * 2f - 1f) * shakeAmp;
 		float sy = (Random.Shared.NextSingle() * 2f - 1f) * shakeAmp;
 
+		// Jerk: more frequent, stronger
 		float jx2 = 0f, jy2 = 0f;
-		if (t > 0.15f)
+		if (t > 0.1f)
 		{
-			float jerkT = (t - 0.15f) % 0.12f;
-			if (jerkT < 0.03f)
+			float jerkT = (t - 0.1f) % 0.07f;
+			if (jerkT < 0.02f)
 			{
-				float jerkStr = Math.Clamp((t - 0.15f) * 1.5f, 0f, 1f) * 0.06f;
+				float jerkStr = Math.Clamp((t - 0.1f) * 2f, 0f, 1f) * 0.12f;
 				jx2 = (Random.Shared.NextSingle() * 2f - 1f) * jerkStr;
 				jy2 = (Random.Shared.NextSingle() * 2f - 1f) * jerkStr;
 			}
 		}
 
+		// Zoom: 20% slower approach — use 0.8x speed multiplier on the zoom ramp
 		float zoom;
-		if (t < 0.2f)
-			zoom = 0.5f + 2.5f * (t / 0.2f) * (t / 0.2f);
-		else if (t < 0.5f)
-			zoom = 3.0f + (t - 0.2f) * 4f;
+		if (t < 0.25f)
+			zoom = 0.5f + 2.5f * (t / 0.25f) * (t / 0.25f);
+		else if (t < 0.6f)
+			zoom = 3.0f + (t - 0.25f) * 3.2f;
 		else
-			zoom = 4.2f + (t - 0.5f) * 6f;
+			zoom = 4.12f + (t - 0.6f) * 4.8f;
 
-		float distort = t < 0.2f ? t / 0.2f : 1f;
-		float imgJx = distort * (Random.Shared.NextSingle() * 2f - 1f) * 0.015f;
-		float imgJy = distort * (Random.Shared.NextSingle() * 2f - 1f) * 0.01f;
+		float distort = t < 0.25f ? t / 0.25f : 1f;
+		// Image jitter: stronger micro-shifts
+		float imgJx = distort * (Random.Shared.NextSingle() * 2f - 1f) * 0.03f;
+		float imgJy = distort * (Random.Shared.NextSingle() * 2f - 1f) * 0.02f;
 
-		float tiltRad = distort * MathF.Sin(time * 23f) * 0.08f;
+		// Tilt: wider swing
+		float tiltRad = distort * MathF.Sin(time * 37f) * 0.14f;
 
-		Matrix4 modelMat = Matrix4.CreateTranslation(sx + jx2 + imgJx, sy + jy2 + imgJy, 0f)
+		// modelMat = shake+zoom transform
+		Matrix4 modelMat = Matrix4.CreateTranslation(sx, sy, 0f)
+			* Matrix4.CreateTranslation(jx2, jy2, 0f)
 			* Matrix4.CreateScale(zoom, zoom, 1f)
+			* Matrix4.CreateTranslation(imgJx, imgJy, 0f)
 			* Matrix4.CreateRotationZ(tiltRad);
 
-		// === Кадр из атласа ===
+		// === Atlas frame ===
 		if (_atlasTex != 0)
 		{
-			DrawAtlasFrame(t, useShader, ref modelMat);
+			DrawAtlasFrame(useShader, ref modelMat);
 		}
 
-		// === Красный пульсирующий оверлей ===
-		float tintBase = t * 0.4f;
-		float tintFlicker = 0.2f * MathF.Sin(time * 25f) * MathF.Sin(time * 37f);
-		float tintAlpha = Math.Clamp(tintBase + tintFlicker, 0f, 0.7f);
+		// === Red pulsing overlay -- uses modelMat, shakes with the face ===
+		float tintBase = t * 0.45f;
+		float tintFlicker = 0.25f * MathF.Sin(time * 31f) * MathF.Sin(time * 43f);
+		float tintAlpha = Math.Clamp(tintBase + tintFlicker, 0f, 0.75f);
 
 		if (useShader)
 		{
 			_shader!.SetAtlasUv(-1f, -1f, -1f, -1f);
 			_shader.SetEmissive(0f, 0f, 0f);
 			_shader.SetColor(1f, 0f, 0f, tintAlpha);
-			Matrix4 id = Matrix4.Identity;
-			_shader.SetModelMatrix(ref id);
+			_shader.SetModelMatrix(ref modelMat);
 			GL.BindVertexArray(_overlayQuadVao);
 			GL.DrawArrays(PrimitiveType.Triangles, 0, 6);
 			GL.BindVertexArray(0);
 		}
 
-		// === Виньетка (4 прямоугольника) — через FlatColorShader ===
+		// === Vignette ===
 		{
-			float vigSize = 0.5f - t * 0.25f;
-			float vigA = 0.5f + t * 0.4f;
+			float vigSize = 0.5f - t * 0.3f;
+			float vigA = 0.5f + t * 0.5f;
 
 			DynReset();
 			DynQuad(-0.5f, vigSize, 0.5f, 0.5f, 0f, 0f, 0f, 0f, vigA);
 			DynQuad(-0.5f, -0.5f, 0.5f, -vigSize, 0f, 0f, 0f, 0f, vigA);
 			DynQuad(-0.5f, -vigSize, -vigSize, vigSize, 0f, 0f, 0f, 0f, vigA);
 			DynQuad(vigSize, -vigSize, 0.5f, vigSize, 0f, 0f, 0f, 0f, vigA);
-			DynFlush(ref orthoProj, ref identity);
+			DynFlush(ref modelMat);
 		}
 
-		// === Белые резкие вспышки (после 0.3) ===
-		if (t > 0.3f && Random.Shared.NextSingle() < 0.15f)
+		// === White sharp flashes (after 0.25) -- additive ===
+		if (t > 0.25f && Random.Shared.NextSingle() < 0.2f)
 		{
 			if (useShader)
 			{
+				GL.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.One);
 				_shader!.SetAtlasUv(-1f, -1f, -1f, -1f);
 				_shader.SetEmissive(1f, 1f, 1f);
 				_shader.SetColor(1f, 1f, 1f, 0.5f + Random.Shared.NextSingle() * 0.5f);
-				Matrix4 id2 = Matrix4.Identity;
-				_shader.SetModelMatrix(ref id2);
+				_shader.SetModelMatrix(ref modelMat);
 				GL.BindVertexArray(_overlayQuadVao);
 				GL.DrawArrays(PrimitiveType.Triangles, 0, 6);
 				GL.BindVertexArray(0);
+				GL.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
 			}
 		}
 
-		// === Глитч-полосы (после 0.4) — через FlatColorShader ===
-		if (t > 0.4f && Random.Shared.NextSingle() < 0.5f)
+		// === Glitch bars (after 0.35) ===
+		if (t > 0.35f && Random.Shared.NextSingle() < 0.55f)
 		{
-			int bars = Random.Shared.Next(2, 8);
+			int bars = Random.Shared.Next(3, 12);
 
 			DynReset();
 			for (int b = 0; b < bars; b++)
@@ -326,21 +411,21 @@ internal sealed class JumpscareOverlay
 				float gr = Random.Shared.NextSingle();
 				DynQuad(bx - bw, by - bh, bx + bw, by + bh, 0.003f, gr * 0.3f, 0f, 0f, 0.8f);
 			}
-			DynFlush(ref orthoProj, ref identity);
+			DynFlush(ref modelMat);
 		}
 
-		// === Чёрная дыра (>75%) — через FlatColorShader ===
-		if (t > 0.75f)
+		// === Black hole closing (>88%) — fast snap ===
+		if (t > 0.88f)
 		{
-			float collapse = (t - 0.75f) / 0.25f;
-			float holeR = 0.5f * (1f - collapse * collapse);
+			float collapse = Math.Clamp((t - 0.88f) / 0.05f, 0f, 1f);
+			float holeR = 0.5f * (1f - collapse);
 
 			DynReset();
 			DynQuad(-0.5f, holeR, 0.5f, 0.5f, 0f, 0f, 0f, 0f, 1f);
 			DynQuad(-0.5f, -0.5f, 0.5f, -holeR, 0f, 0f, 0f, 0f, 1f);
 			DynQuad(-0.5f, -holeR, -holeR, holeR, 0f, 0f, 0f, 0f, 1f);
 			DynQuad(holeR, -holeR, 0.5f, holeR, 0f, 0f, 0f, 0f, 1f);
-			DynFlush(ref orthoProj, ref identity);
+			DynFlush(ref modelMat);
 		}
 
 	end:
@@ -354,9 +439,9 @@ internal sealed class JumpscareOverlay
 			Environment.Exit(0);
 	}
 
-	// -- Динамический фон --------------------------------------------------
+	// -- Dynamic background --
 
-	private void DrawBackground(float t, float time, bool useShader, ref Matrix4 orthoProj, ref Matrix4 identity)
+	private void DrawBackground(float t, float time, ref Matrix4 identity)
 	{
 		DynReset();
 
@@ -387,12 +472,12 @@ internal sealed class JumpscareOverlay
 			}
 		}
 
-		DynFlush(ref orthoProj, ref identity);
+		DynFlush(ref identity);
 	}
 
-	// -- Кадр из спрайт-атласа --------------------------------------------
+	// -- Atlas sprite frame --------------------------------------------------
 
-	private void DrawAtlasFrame(float t, bool useShader, ref Matrix4 modelMat)
+	private void DrawAtlasFrame(bool useShader, ref Matrix4 modelMat)
 	{
 		if (!useShader) return;
 
@@ -417,12 +502,12 @@ internal sealed class JumpscareOverlay
 		float halfW = 0.18f, halfH = 0.22f;
 		float[] atlasQuadData =
 		[
+			-halfW,  halfH, 0f, 0f,
+			 halfW,  halfH, 1f, 0f,
+			 halfW, -halfH, 1f, 1f,
+			-halfW,  halfH, 0f, 0f,
+			 halfW, -halfH, 1f, 1f,
 			-halfW, -halfH, 0f, 1f,
-			halfW, -halfH, 1f, 1f,
-			halfW, halfH, 1f, 0f,
-			-halfW, -halfH, 0f, 1f,
-			halfW, halfH, 1f, 0f,
-			-halfW, halfH, 0f, 0f,
 		];
 
 		GL.BindBuffer(BufferTarget.ArrayBuffer, _quadVbo);

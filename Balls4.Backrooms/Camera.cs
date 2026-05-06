@@ -1,4 +1,3 @@
-using OpenTK.Graphics.OpenGL;
 using OpenTK.Mathematics;
 
 namespace Balls4.Backrooms;

@@ -28,8 +28,8 @@ internal sealed class BackroomsLevel
     {
         _collision = new LevelCollision(_activeBoxes);
         _vboBuilder = new LevelVboBuilder(_cells, _renderCells);
-        _generator = new LevelGenerator(_cells, _visibleLights);
-        _api = new LevelApi(_visibleLights, _cells, _activeBoxes, _vboBuilder);
+        _generator = new LevelGenerator(_cells);
+        _api = new LevelApi(_visibleLights, _cells, _activeBoxes);
 
         _vboBuilder.WallPaperTex = TextureManager.Create(ProceduralTextures.GenerateWallpaper(), repeat: true);
         _vboBuilder.FloorTex = TextureManager.Create(ProceduralTextures.GenerateFloor(), repeat: true);
@@ -98,9 +98,9 @@ internal sealed class BackroomsLevel
         foreach (var key in _toEvict)
         {
             if (_cells[key].VaoId != 0) GL.DeleteVertexArray(_cells[key].VaoId);
-            if (_cells[key].VboId != 0) GL.DeleteBuffers(1, new uint[] { _cells[key].VboId });
+            if (_cells[key].VboId != 0) GL.DeleteBuffers(1, [_cells[key].VboId]);
             if (_cells[key].LightVaoId != 0) GL.DeleteVertexArray(_cells[key].LightVaoId);
-            if (_cells[key].LightVboId != 0) GL.DeleteBuffers(1, new uint[] { _cells[key].LightVboId });
+            if (_cells[key].LightVboId != 0) GL.DeleteBuffers(1, [_cells[key].LightVboId]);
             _cells.Remove(key);
         }
     }

@@ -51,6 +51,8 @@ public partial class MainForm : Form
             // Непрерывный рендер
             Application.Idle += OnApplicationIdle;
         };
+
+        FormClosing += (_, _) => _scene.Dispose();
     }
 
     // ── Захват курсора ─────────────────────────────────────────────────────

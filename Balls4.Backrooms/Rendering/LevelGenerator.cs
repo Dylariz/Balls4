@@ -18,15 +18,12 @@ internal sealed class LevelGenerator
     private const float CorrRaisedMaxY = 1.6f;
 
     private readonly Dictionary<(int, int), CellData> _cells;
-    private readonly List<LightFixture> _visibleLights;
     private readonly uint _seed;
 
     public LevelGenerator(
-        Dictionary<(int, int), CellData> cells,
-        List<LightFixture> visibleLights)
+        Dictionary<(int, int), CellData> cells)
     {
         _cells = cells;
-        _visibleLights = visibleLights;
         _seed = (uint)Random.Shared.Next();
     }
 

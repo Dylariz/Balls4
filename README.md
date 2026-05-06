@@ -5,6 +5,7 @@ Interactive 3D «Balls4 - Backrooms» — infinite procedurally generated limina
 ![.NET 10](https://img.shields.io/badge/.NET-10.0-blue)
 ![OpenTK 4.9](https://img.shields.io/badge/OpenTK-4.9.4-green)
 ![OpenGL 4.6](https://img.shields.io/badge/OpenGL-4.6-yellow)
+![OpenAL](https://img.shields.io/badge/OpenAL-Procedural-orange)
 
 ## What is this?
 
@@ -18,6 +19,8 @@ You're in the Backrooms — endless yellow rooms and corridors with flickering f
 - **Shadows** — the ball casts shadows from every light source
 - **The Watcher** — a dark figure with glowing red eyes. It appears when you least expect it. Look at it to slow it down. Look away and it charges.
 - **Jumpscare** — if it reaches you, game over. Literally — the app exits.
+- **Procedural audio** — all sounds are synthesized in real-time. Ball impacts, rolling, entity heartbeat, footsteps, ambient drone, dripping, distant doors — zero audio files.
+- **Post-processing** — vignette, film grain, chromatic aberration, barrel distortion, VHS tracking
 
 ## Controls
 
@@ -50,8 +53,10 @@ dotnet publish Balls4.Backrooms -c Release
 ## Tech
 
 - C# / .NET 10 + WinForms
-- OpenGL 4.6 Compatibility via OpenTK 4.9.4
-- GLSL shaders (per-pixel lighting, analytical shadows, normal mapping)
+- OpenGL 4.6 Core profile via OpenTK 4.9.4
+- OpenAL via OpenTK.Audio.OpenAL 4.9.4
+- GLSL shaders (per-pixel lighting, analytical shadows, normal mapping, post-processing)
+- Procedural audio (PCM synthesis → OpenAL buffers, no audio files)
 - All level textures are procedural — no external image files for walls/floor/ceiling
 
 ## License

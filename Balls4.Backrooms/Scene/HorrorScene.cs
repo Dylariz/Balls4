@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Balls4.Backrooms.Audio;
 using Balls4.Backrooms.Horror;
 using Balls4.Backrooms.Physics;
 using Balls4.Backrooms.Rendering;
@@ -16,6 +17,14 @@ internal sealed class HorrorScene
 {
     // ── Подсистемы ────────────────────────────────────────────────────────────
 
+    public HorrorScene()
+    {
+        _ballAudio = new BallAudioLayer(_audio);
+        _horrorAudio = new HorrorAudioLayer(_audio);
+        _ambientAudio = new AmbientAudioLayer(_audio);
+        _envAudio = new EnvironmentAudioLayer(_audio);
+    }
+
     private readonly Camera _camera = new();
     private readonly BallPhysics _ball = new();
     private readonly BackroomsLevel _level = new();
@@ -29,6 +38,14 @@ internal sealed class HorrorScene
     private readonly ParticleShader _particleShader = new();
     private readonly OverlayShader _overlayShader = new();
     private readonly FlatColorShader _flatColorShader = new();
+
+    // ── Аудио ────────────────────────────────────────────────────────────
+
+    private readonly AudioEngine _audio = new();
+    private readonly BallAudioLayer _ballAudio;
+    private readonly HorrorAudioLayer _horrorAudio;
+    private readonly AmbientAudioLayer _ambientAudio;
+    private readonly EnvironmentAudioLayer _envAudio;
 
     // ── FBO ──────────────────────────────────────────────────────────────────
 
@@ -81,6 +98,17 @@ internal sealed class HorrorScene
         LoadModel();
         RespawnBall();
         _spawner.Initialize();
+        InitAudio();
+    }
+
+    private void InitAudio()
+    {
+        _audio.Initialize();
+        if (!_audio.Initialized) return;
+        _ballAudio.GenerateBuffers();
+        _horrorAudio.GenerateBuffers();
+        _ambientAudio.GenerateBuffers();
+        _envAudio.GenerateBuffers();
     }
 
     private void RespawnBall()
@@ -134,6 +162,19 @@ internal sealed class HorrorScene
         _ball.Step(dt);
 
         _spawner.Update(dt, _ball, _camera, _level);
+
+        // Аудио: синхронизация listener + обновление слоёв
+        if (_audio.Initialized)
+        {
+            _audio.UpdateListener(_camera.EyeX, _camera.EyeY, _camera.EyeZ);
+            _audio.ReclaimFinishedOneShots();
+            _ballAudio.Update(dt, _ball);
+            _horrorAudio.Update(dt, _spawner, _camera, _ball);
+            _ambientAudio.Update(dt, _spawner.EntityProximity);
+            _envAudio.Update(dt, _level, _camera.EyeX, _camera.EyeY, _camera.EyeZ);
+            if (_time < dt * 2f)
+                _ambientAudio.StartDrone();
+        }
     }
 
     private void ApplyMovementInput(float dt)
@@ -253,8 +294,7 @@ internal sealed class HorrorScene
 
         if (_postProcess.Ready)
         {
-            Matrix4 orthoProj = Matrix4.CreateOrthographicOffCenter(0, 1, 0, 1, -1, 1);
-            Matrix4 identity = Matrix4.Identity;
+            Matrix4.CreateOrthographicOffCenter(0, 1, 0, 1, -1, 1);
             _postProcess.Begin(_time, entityProximity, redTint, vpW, vpH);
 
             // Fullscreen quad VAO из GlslUtils
@@ -398,6 +438,8 @@ internal sealed class HorrorScene
                         float dz = cosA * nz + sinA * tz;
                         _ball.KickDirected(dx, dy, dz);
                     }
+
+                    _ballAudio.PlayKick();
                 }
 
                 break;
@@ -423,5 +465,13 @@ internal sealed class HorrorScene
             _level.ApplyBounce(ref x, ref y, ref z, ref vx, ref vy, ref vz);
             return (x, y, z, vx, vy, vz);
         };
+    }
+
+    public void Dispose()
+    {
+        _horrorAudio.StopAll();
+        _ambientAudio.StopDrone();
+        _envAudio.StopAll();
+        _audio.Dispose();
     }
 }

@@ -35,4 +35,7 @@ internal static class World
 
     /// <summary>Порог расстояния до стены, при котором мяч считается «у поверхности».</summary>
     public const float GroundThreshold = BallRadius * 0.75f;
+
+    /// <summary>Включить подробные отладочные логи в консоль (horror FSM, spawn, shaders и т.д.).</summary>
+    public const bool DebugLog = false;
 }

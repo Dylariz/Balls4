@@ -1,5 +1,4 @@
 using System.Drawing.Imaging;
-using System.Runtime.InteropServices;
 using OpenTK.Graphics.OpenGL;
 
 namespace Balls4.Backrooms.Textures;
@@ -22,7 +21,6 @@ internal sealed class GlTexture
 
         var data = work.LockBits(new Rectangle(0, 0, work.Width, work.Height),
             ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
-        int byteCount = Math.Abs(data.Stride) * work.Height;
 
         GL.TexImage2D(TextureTarget.Texture2D, 0, PixelInternalFormat.Rgba8,
             work.Width, work.Height, 0,

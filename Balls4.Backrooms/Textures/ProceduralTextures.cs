@@ -162,9 +162,10 @@ internal static class ProceduralTextures
         // Перпендикуляр для завитка
         int px = -dy, py = dx;
 
+        int half = len / 2;
         var pts = new PointF[4];
         pts[0] = new(x, y);
-        pts[1] = new(x + dx * (len / 2), y + dy * (len / 2));
+        pts[1] = new(x + dx * half, y + dy * half);
         pts[2] = new(x + dx * len + px * curl, y + dy * len + py * curl);
         pts[3] = new(x + dx * len + px * (curl + 6), y + dy * len + py * (curl + 6));
         g.DrawCurve(pen, pts);

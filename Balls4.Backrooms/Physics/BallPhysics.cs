@@ -11,6 +11,9 @@ internal sealed class BallPhysics
     public float Z => _z;
 
     private float _vx = 0f, _vy = 0f, _vz = 0f;
+    public float Vx => _vx;
+    public float Vy => _vy;
+    public float Vz => _vz;
 
     public bool IsGrounded { get; private set; }
     public float DistFromSurface { get; private set; }

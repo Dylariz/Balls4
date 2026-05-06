@@ -1,6 +1,5 @@
 using Balls4.Backrooms.Physics;
 using Balls4.Backrooms.Rendering;
-using OpenTK.Graphics.OpenGL;
 using OpenTK.Mathematics;
 
 namespace Balls4.Backrooms.Horror;
@@ -17,7 +16,6 @@ internal sealed class HorrorSpawner
     private readonly JumpscareOverlay _overlay = new();
     private readonly HorrorParticles _particles = new();
     private EntityShader? _entityShader;
-    private ParticleShader? _particleShader;
     private float _timer;
     private bool _jumpscareActive;
     private bool _flashFrame;
@@ -25,9 +23,9 @@ internal sealed class HorrorSpawner
     private bool _guaranteedRespawn;
 
     private const float MaxSpawnDist = 15000f;
-    private const float BaseSpawnChance = 0.1f;
-    private const float MaxSpawnChance = 1.0f;
-    private const float SpawnChanceBonusPerFail = 0.05f;
+    private const float BaseSpawnChance = 0.05f;
+    private const float MaxSpawnChance = 0.5f;
+    private const float SpawnChanceBonusPerFail = 0.02f;
 
     // Минимальная высота помещения для спавна монстра (~4.1м рост + запас)
     private const float MinClearance = 4.5f;
@@ -38,7 +36,6 @@ internal sealed class HorrorSpawner
     private bool _hasMoveDir;
 
     // Время неподвижности мяча
-    private float _ballIdleTime;
     private float _lastBallX, _lastBallZ;
 
     // Кулдаун между репозициями
@@ -53,6 +50,7 @@ internal sealed class HorrorSpawner
 
     public bool WantsJumpscare => _jumpscareActive;
     public bool WantsScreenTint => _entity is { State: HorrorEntity.HorrorState.Charging };
+    public HorrorEntity? ActiveEntity => _entity;
 
     public float ScreenTintAlpha
     {
@@ -86,7 +84,6 @@ internal sealed class HorrorSpawner
 
     public void SetParticleShader(ParticleShader shader)
     {
-        _particleShader = shader;
         _particles.SetShader(shader);
     }
 
@@ -149,12 +146,10 @@ internal sealed class HorrorSpawner
         float idleDz = ball.Z - _lastBallZ;
         if (idleDx * idleDx + idleDz * idleDz > 0.5f)
         {
-            _ballIdleTime = 0f;
             _lastBallX = ball.X; _lastBallZ = ball.Z;
         }
         else
         {
-            _ballIdleTime += dt;
         }
 
         if (_jumpscareActive)
@@ -203,21 +198,21 @@ internal sealed class HorrorSpawner
                         _entity.Reposition(rx, ry, rz);
                         _repositionTimer = 15f;
                         _repositionFailCount = 0;
-                        Console.WriteLine($"[Horror] REPOSITIONED to ({rx:F1}, {ry:F1}, {rz:F1}) — dist={_entity.DistToCameraXZ(camera.EyeX, camera.EyeZ):F1}");
+                        if (World.DebugLog) Console.WriteLine($"[Horror] REPOSITIONED to ({rx:F1}, {ry:F1}, {rz:F1}) — dist={_entity.DistToCameraXZ(camera.EyeX, camera.EyeZ):F1}");
                     }
                     else
                     {
                         _repositionFailCount++;
                         if (_entity.WasSeenByPlayer && _repositionFailCount >= MaxRepositionFails)
                         {
-                            Console.WriteLine($"[Horror] Reposition failed {_repositionFailCount}x — killing entity");
+                            if (World.DebugLog) Console.WriteLine($"[Horror] Reposition failed {_repositionFailCount}x — killing entity");
                             _entity.IsActive = false;
                         }
                         else
                         {
                             _entity.RepositionCooldown = 3f;
                             _entity.NeedsReposition = false;
-                            Console.WriteLine($"[Horror] Reposition failed ({_repositionFailCount}/{MaxRepositionFails}) — retry 3s");
+                            if (World.DebugLog) Console.WriteLine($"[Horror] Reposition failed ({_repositionFailCount}/{MaxRepositionFails}) — retry 3s");
                         }
                     }
                 }
@@ -245,7 +240,7 @@ internal sealed class HorrorSpawner
             _particles.Update(dt, 0f, 0f, 0f, HorrorEntity.HorrorState.Hidden, 0f, camera.EyeX, camera.EyeZ);
             if (_particles.IsFadeDone)
             {
-                Console.WriteLine("[Horror] Fadeout done — spawn cycle resumes");
+                if (World.DebugLog) Console.WriteLine("[Horror] Fadeout done — spawn cycle resumes");
                 _fadingOut = false;
             }
             if (_fadingOut)
@@ -267,7 +262,7 @@ internal sealed class HorrorSpawner
             _guaranteedRespawn = false;
         }
 
-        Console.WriteLine($"[Horror] Spawn check: dist={dist:F0} chance={chance:P0} streak={_consecutiveSpawnFailures}");
+        if (World.DebugLog) Console.WriteLine($"[Horror] Spawn check: dist={dist:F0} chance={chance:P0} streak={_consecutiveSpawnFailures}");
 
         if (Random.Shared.NextDouble() >= chance)
         {
@@ -278,7 +273,7 @@ internal sealed class HorrorSpawner
         if (!TryFindSpawnPosition(camera, level, ball, out float sx, out float sy, out float sz))
         {
             _consecutiveSpawnFailures++;
-            Console.WriteLine($"[Horror] Spawn position FAILED — streak={_consecutiveSpawnFailures}");
+            if (World.DebugLog) Console.WriteLine($"[Horror] Spawn position FAILED — streak={_consecutiveSpawnFailures}");
             return;
         }
 
@@ -289,7 +284,7 @@ internal sealed class HorrorSpawner
         entity.State = HorrorEntity.HorrorState.Hidden;
 
         float spawnDist = entity.DistToCameraXZ(camera.EyeX, camera.EyeZ);
-        Console.WriteLine($"[Horror] SPAWNED at ({sx:F1}, {sy:F1}, {sz:F1}) — dist={spawnDist:F1}");
+        if (World.DebugLog) Console.WriteLine($"[Horror] SPAWNED at ({sx:F1}, {sy:F1}, {sz:F1}) — dist={spawnDist:F1}");
 
         _needsGlInit = true;
         _entity = entity;
