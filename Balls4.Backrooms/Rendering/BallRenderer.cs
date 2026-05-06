@@ -25,12 +25,10 @@ internal sealed class BallRenderer
     private float[] _shadowBuf = new float[2048 * 7];
 
     private BallShader? _shader;
-    private FlatColorShader? _flatShader;
 
     public void SetModel(ObjModel model) => _model = model;
     public void SetTexture(GlTexture texture) => _texture = texture;
     public void SetShader(BallShader shader) => _shader = shader;
-    public void SetFlatColorShader(FlatColorShader shader) => _flatShader = shader;
     public bool HasModel => _model != null;
 
     // ── Тени ─────────────────────────────────────────────────────────────────
@@ -198,8 +196,16 @@ internal sealed class BallRenderer
 
         float dirX = ballX - lx, dirZ = ballZ - lz;
         float dirLen = MathF.Sqrt(dirX * dirX + dirZ * dirZ);
-        if (dirLen > 0.001f) { dirX /= dirLen; dirZ /= dirLen; }
-        else { dirX = 1f; dirZ = 0f; }
+        if (dirLen > 0.001f)
+        {
+            dirX /= dirLen;
+            dirZ /= dirLen;
+        }
+        else
+        {
+            dirX = 1f;
+            dirZ = 0f;
+        }
 
         float perpX = -dirZ, perpZ = dirX;
 
@@ -269,8 +275,16 @@ internal sealed class BallRenderer
         float dirY_raw = ballY - ly, dirZ_raw = ballZ - lz;
         float dirLen = MathF.Sqrt(dirY_raw * dirY_raw + dirZ_raw * dirZ_raw);
         float dirY, dirZ;
-        if (dirLen > 0.001f) { dirY = dirY_raw / dirLen; dirZ = dirZ_raw / dirLen; }
-        else { dirY = 1f; dirZ = 0f; }
+        if (dirLen > 0.001f)
+        {
+            dirY = dirY_raw / dirLen;
+            dirZ = dirZ_raw / dirLen;
+        }
+        else
+        {
+            dirY = 1f;
+            dirZ = 0f;
+        }
 
         float perpY = -dirZ, perpZ = dirY;
         float wx = wp + (ballX > wp ? 0.003f : -0.003f);
@@ -325,8 +339,16 @@ internal sealed class BallRenderer
         float dirY_raw = ballY - ly, dirX_raw = ballX - lx;
         float dirLen = MathF.Sqrt(dirY_raw * dirY_raw + dirX_raw * dirX_raw);
         float dirY, dirX;
-        if (dirLen > 0.001f) { dirY = dirY_raw / dirLen; dirX = dirX_raw / dirLen; }
-        else { dirY = 1f; dirX = 0f; }
+        if (dirLen > 0.001f)
+        {
+            dirY = dirY_raw / dirLen;
+            dirX = dirX_raw / dirLen;
+        }
+        else
+        {
+            dirY = 1f;
+            dirX = 0f;
+        }
 
         float perpY = -dirX, perpX = dirY;
         float wz = wp + (ballZ > wp ? 0.003f : -0.003f);
@@ -374,9 +396,9 @@ internal sealed class BallRenderer
         _shader!.Begin(ref projMatrix, ref viewMatrix, lightPositions, lightPositions.Length / 4, camX, camY, camZ);
 
         Matrix4 model = Matrix4.CreateTranslation(-_model.CenterX, -_model.CenterY, -_model.CenterZ)
-            * Matrix4.CreateScale(_model.Scale * World.BallVisualScale)
-            * ToMatrix4(ball.RotMatrix)
-            * Matrix4.CreateTranslation(ball.X, ball.Y, ball.Z);
+                        * Matrix4.CreateScale(_model.Scale * World.BallVisualScale)
+                        * ToMatrix4(ball.RotMatrix)
+                        * Matrix4.CreateTranslation(ball.X, ball.Y, ball.Z);
         _shader.SetModelMatrix(ref model);
 
         // Bind ball texture on Texture0
@@ -412,31 +434,41 @@ internal sealed class BallRenderer
                 if ((uint)vi < (uint)_model.Vertices.Length)
                 {
                     var v = _model.Vertices[vi];
-                    buf.Add(v[0]); buf.Add(v[1]); buf.Add(v[2]);
+                    buf.Add(v[0]);
+                    buf.Add(v[1]);
+                    buf.Add(v[2]);
                 }
                 else
                 {
-                    buf.Add(0f); buf.Add(0f); buf.Add(0f);
+                    buf.Add(0f);
+                    buf.Add(0f);
+                    buf.Add(0f);
                 }
 
                 if ((uint)vi < (uint)_model.SmoothedNormals.Length)
                 {
                     var n = _model.SmoothedNormals[vi];
-                    buf.Add(n[0]); buf.Add(n[1]); buf.Add(n[2]);
+                    buf.Add(n[0]);
+                    buf.Add(n[1]);
+                    buf.Add(n[2]);
                 }
                 else
                 {
-                    buf.Add(0f); buf.Add(1f); buf.Add(0f);
+                    buf.Add(0f);
+                    buf.Add(1f);
+                    buf.Add(0f);
                 }
 
                 if (useTex && (uint)ti < (uint)_model.TexCoords.Length)
                 {
                     var tc = _model.TexCoords[ti];
-                    buf.Add(tc[0]); buf.Add(1f - tc[1]);
+                    buf.Add(tc[0]);
+                    buf.Add(1f - tc[1]);
                 }
                 else
                 {
-                    buf.Add(0f); buf.Add(0f);
+                    buf.Add(0f);
+                    buf.Add(0f);
                 }
             }
         }

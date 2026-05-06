@@ -117,6 +117,45 @@ internal sealed class LevelApi
         return result;
     }
 
+    /// <summary>Найти ближайшую к (x,y,z) стену и вернуть точку на ней на высоте y.</summary>
+    public (float x, float y, float z) FindNearestWallPoint(float x, float y, float z, float maxDist = 8f)
+    {
+        float bestDist = maxDist;
+        float wx = x, wy = y, wz = z;
+
+        foreach (var b in _activeBoxes)
+        {
+            // Проверяем 4 вертикальные грани бокса
+            float[] facesX = [b.MinX, b.MaxX];
+            foreach (float fx in facesX)
+            {
+                float d = MathF.Abs(fx - x);
+                if (d < bestDist && z > b.MinZ && z < b.MaxZ && y > b.MinY && y < b.MaxY)
+                {
+                    bestDist = d;
+                    wx = fx;
+                    wy = y;
+                    wz = z;
+                }
+            }
+
+            float[] facesZ = [b.MinZ, b.MaxZ];
+            foreach (float fz in facesZ)
+            {
+                float d = MathF.Abs(fz - z);
+                if (d < bestDist && x > b.MinX && x < b.MaxX && y > b.MinY && y < b.MaxY)
+                {
+                    bestDist = d;
+                    wx = x;
+                    wy = y;
+                    wz = fz;
+                }
+            }
+        }
+
+        return (wx, wy, wz);
+    }
+
     public bool RayHitsWall(float x1, float y1, float z1, float x2, float y2, float z2)
     {
         const int Steps = 16;

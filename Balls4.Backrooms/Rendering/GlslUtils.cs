@@ -112,10 +112,10 @@ internal static class GlslUtils
     {
         float[] verts =
         [
-            0f, 0f,  0f, 0f,
-            1f, 0f,  1f, 0f,
-            1f, 1f,  1f, 1f,
-            0f, 1f,  0f, 1f,
+            0f, 0f, 0f, 0f,
+            1f, 0f, 1f, 0f,
+            1f, 1f, 1f, 1f,
+            0f, 1f, 0f, 1f,
         ];
         uint[] indices = [0, 1, 2, 0, 2, 3];
 
@@ -127,13 +127,25 @@ internal static class GlslUtils
 
         GL.BindBuffer(BufferTarget.ArrayBuffer, vbo);
         var handle = GCHandle.Alloc(verts, GCHandleType.Pinned);
-        try { GL.BufferData(BufferTarget.ArrayBuffer, verts.Length * sizeof(float), handle.AddrOfPinnedObject(), BufferUsageHint.StaticDraw); }
-        finally { handle.Free(); }
+        try
+        {
+            GL.BufferData(BufferTarget.ArrayBuffer, verts.Length * sizeof(float), handle.AddrOfPinnedObject(), BufferUsageHint.StaticDraw);
+        }
+        finally
+        {
+            handle.Free();
+        }
 
         GL.BindBuffer(BufferTarget.ElementArrayBuffer, ebo);
         var hIdx = GCHandle.Alloc(indices, GCHandleType.Pinned);
-        try { GL.BufferData(BufferTarget.ElementArrayBuffer, indices.Length * sizeof(uint), hIdx.AddrOfPinnedObject(), BufferUsageHint.StaticDraw); }
-        finally { hIdx.Free(); }
+        try
+        {
+            GL.BufferData(BufferTarget.ElementArrayBuffer, indices.Length * sizeof(uint), hIdx.AddrOfPinnedObject(), BufferUsageHint.StaticDraw);
+        }
+        finally
+        {
+            hIdx.Free();
+        }
 
         GL.EnableVertexAttribArray(0);
         GL.VertexAttribPointer(0, 2, VertexAttribPointerType.Float, false, 16, 0);

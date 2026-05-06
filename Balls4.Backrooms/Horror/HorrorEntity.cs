@@ -42,7 +42,6 @@ internal abstract class HorrorEntity
     private const float GraceDuration = 1.5f;
 
     private float _preservedGaze;
-    private float _unwatchedTimer;
 
     public float IdleTimer;
 
@@ -58,10 +57,13 @@ internal abstract class HorrorEntity
     public abstract void DrawIdle(float time, ref Matrix4 baseModel);
     public abstract void DrawWatched(float time, float gazeProgress, ref Matrix4 baseModel);
     public abstract void DrawCharging(float time, float chargeProgress, ref Matrix4 baseModel);
+
     /// <summary>Порог взгляда для растворения: смотрели дольше → отвод = смерть монстра.</summary>
     public abstract float GetDissolveThreshold();
+
     /// <summary>Порог взгляда для агра: смотрели дольше → Charging → Jumpscare.</summary>
     public abstract float GetGazeThreshold();
+
     public abstract float GetChargeSpeed();
     public abstract void OnTriggerJumpscare();
 
@@ -101,11 +103,15 @@ internal abstract class HorrorEntity
 
     public void Reposition(float x, float y, float z)
     {
-        PosX = x; PosY = y; PosZ = z;
+        PosX = x;
+        PosY = y;
+        PosZ = z;
         State = HorrorState.Hidden;
-        IdleTimer = 0f; Alpha = 1f;
+        IdleTimer = 0f;
+        Alpha = 1f;
         NeedsReposition = false;
-        GazeTimer = 0f; _preservedGaze = 0f;
+        GazeTimer = 0f;
+        _preservedGaze = 0f;
     }
 
     private void Transition(HorrorState newState)
@@ -142,7 +148,6 @@ internal abstract class HorrorEntity
                     WasSeenByPlayer = true;
                     GazeTimer = _preservedGaze;
                     _graceTimer = 0f;
-                    _unwatchedTimer = 0f;
                     IdleTimer = 0f;
                 }
                 else
@@ -151,6 +156,7 @@ internal abstract class HorrorEntity
                     if (IdleTimer > 25f) NeedsReposition = true;
                     if (distToCam > 40f) NeedsReposition = true;
                 }
+
                 break;
 
             case HorrorState.Watched:
@@ -159,13 +165,16 @@ internal abstract class HorrorEntity
                     GazeTimer += dt;
                     _preservedGaze = GazeTimer;
                     _graceTimer = 0f;
-                    _unwatchedTimer = 0f;
 
                     if (GazeTimer >= GetGazeThreshold())
                     {
                         Transition(HorrorState.Charging);
-                        StartPosX = PosX; StartPosY = PosY; StartPosZ = PosZ;
-                        TargetPosX = ball.X; TargetPosY = ball.Y; TargetPosZ = ball.Z;
+                        StartPosX = PosX;
+                        StartPosY = PosY;
+                        StartPosZ = PosZ;
+                        TargetPosX = ball.X;
+                        TargetPosY = ball.Y;
+                        TargetPosZ = ball.Z;
                         float dist = MathF.Sqrt(
                             (TargetPosX - StartPosX) * (TargetPosX - StartPosX) +
                             (TargetPosY - StartPosY) * (TargetPosY - StartPosY) +
@@ -177,12 +186,13 @@ internal abstract class HorrorEntity
                 else
                 {
                     _graceTimer += dt;
-                    _unwatchedTimer += dt;
-                    float decayRate = dot < 0.3f ? 0.5f : 0.2f;
-                    _preservedGaze = Math.Max(0f, _preservedGaze - dt * decayRate * GetGazeThreshold());
 
                     if (_graceTimer >= GraceDuration)
                     {
+                        // Decay только после grace — preservedGaze заморожен пока действует grace period
+                        float decayRate = dot < 0.3f ? 0.5f : 0.2f;
+                        _preservedGaze = Math.Max(0f, _preservedGaze - dt * decayRate * GetGazeThreshold());
+
                         float gazeAtBreak = _preservedGaze;
 
                         if (gazeAtBreak >= GetDissolveThreshold())
@@ -198,6 +208,7 @@ internal abstract class HorrorEntity
                         }
                     }
                 }
+
                 break;
 
             case HorrorState.Charging:
@@ -212,16 +223,19 @@ internal abstract class HorrorEntity
                     Transition(HorrorState.Jumpscare);
                     OnTriggerJumpscare();
                 }
+
                 break;
 
             case HorrorState.Dissolving:
                 Alpha -= dt / 1.0f;
                 if (Alpha <= 0f)
                 {
-                    Alpha = 0f; IsActive = false;
+                    Alpha = 0f;
+                    IsActive = false;
                     _preservedGaze = 0f;
                     if (World.DebugLog) Console.WriteLine("[Horror] Entity dissolved — IsActive=false");
                 }
+
                 break;
 
             case HorrorState.Jumpscare:
@@ -250,7 +264,6 @@ internal abstract class HorrorEntity
             case HorrorState.Charging: DrawCharging(time, Math.Clamp(ChargeTimer / ChargeDuration, 0f, 1f), ref baseModelMatrix); break;
             case HorrorState.Dissolving: DrawIdle(time, ref baseModelMatrix); break;
         }
-
     }
 
     /// <summary>Вычислить матрицу модели (billboard к камере).</summary>
@@ -260,6 +273,6 @@ internal abstract class HorrorEntity
         float dz = camEyeZ - PosZ;
         float yawDeg = MathF.Atan2(dx, dz) * 180f / MathF.PI;
         return Matrix4.CreateRotationY(yawDeg * MathF.PI / 180f)
-            * Matrix4.CreateTranslation(PosX, PosY, PosZ);
+               * Matrix4.CreateTranslation(PosX, PosY, PosZ);
     }
 }

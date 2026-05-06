@@ -28,8 +28,27 @@ internal sealed class BackroomsLevel
     {
         _collision = new LevelCollision(_activeBoxes);
         _vboBuilder = new LevelVboBuilder(_cells, _renderCells);
-        _generator = new LevelGenerator(_cells);
         _api = new LevelApi(_visibleLights, _cells, _activeBoxes);
+
+        const int MaxAttempts = 5;
+        for (int attempt = 0; attempt < MaxAttempts; attempt++)
+        {
+            _cells.Clear();
+            _generator = new LevelGenerator(_cells);
+
+            for (int dz = -2; dz <= 2; dz++)
+                for (int dx = -2; dx <= 2; dx++)
+                    _generator.EnsureRoomBox(dx, dz);
+
+            _generator.EnsureFullCell(0, 0);
+            _generator.EnsureFullCell(0, 1);
+            _generator.EnsureFullCell(-1, 0);
+
+            if (SpawnCellHasCorridor())
+                break;
+
+            if (attempt == MaxAttempts - 1) break;
+        }
 
         _vboBuilder.WallPaperTex = TextureManager.Create(ProceduralTextures.GenerateWallpaper(), repeat: true);
         _vboBuilder.FloorTex = TextureManager.Create(ProceduralTextures.GenerateFloor(), repeat: true);
@@ -38,6 +57,15 @@ internal sealed class BackroomsLevel
         _vboBuilder.LightFixTex = TextureManager.Create(LevelApi.GenerateLightFixture(), repeat: false);
 
         Update(0f, 0f);
+    }
+
+    private bool SpawnCellHasCorridor()
+    {
+        if (!_cells.TryGetValue((0, 0), out var spawn)) return false;
+        if (spawn.CorridorN.HasValue || spawn.CorridorE.HasValue) return true;
+        if (_cells.TryGetValue((0, 1), out var s) && s.CorridorN.HasValue) return true;
+        if (_cells.TryGetValue((-1, 0), out var w) && w.CorridorE.HasValue) return true;
+        return false;
     }
 
     public void SetLightFixtureShader(LightFixtureShader shader)
@@ -128,6 +156,7 @@ internal sealed class BackroomsLevel
         => _collision.ApplyBounce(ref x, ref y, ref z, ref vx, ref vy, ref vz);
 
     // ── API ───────────────────────────────────────────────────────────
+    public LevelApi Api => _api;
     public float[] GetLightPositions() => _api.GetLightPositions();
 
     public (float x, float y, float z) GetSpawnPosition() => _api.GetSpawnPosition();

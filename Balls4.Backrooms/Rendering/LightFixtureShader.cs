@@ -18,48 +18,48 @@ internal sealed class LightFixtureShader
     private int _uTint;
 
     private const string VertSrc = """
-#version 460 core
-layout(location = 0) in vec3 aPos;
-layout(location = 1) in vec3 aNormal;
-layout(location = 2) in vec2 aTexCoord;
+                                   #version 460 core
+                                   layout(location = 0) in vec3 aPos;
+                                   layout(location = 1) in vec3 aNormal;
+                                   layout(location = 2) in vec2 aTexCoord;
 
-uniform mat4 uProj;
-uniform mat4 uView;
-uniform mat4 uModel;
+                                   uniform mat4 uProj;
+                                   uniform mat4 uView;
+                                   uniform mat4 uModel;
 
-out vec3 vWorldPos;
-out vec3 vNormal;
-out vec2 vTexCoord;
+                                   out vec3 vWorldPos;
+                                   out vec3 vNormal;
+                                   out vec2 vTexCoord;
 
-void main()
-{
-    vec4 worldPos = uModel * vec4(aPos, 1.0);
-    vWorldPos = worldPos.xyz;
-    vNormal = mat3(uModel) * aNormal;
-    vTexCoord = aTexCoord;
-    gl_Position = uProj * uView * worldPos;
-}
-""";
+                                   void main()
+                                   {
+                                       vec4 worldPos = uModel * vec4(aPos, 1.0);
+                                       vWorldPos = worldPos.xyz;
+                                       vNormal = mat3(uModel) * aNormal;
+                                       vTexCoord = aTexCoord;
+                                       gl_Position = uProj * uView * worldPos;
+                                   }
+                                   """;
 
     private const string FragSrc = """
-#version 460 core
-uniform sampler2D uTexture;
-uniform vec3 uEmissive;
-uniform vec4 uTint;
+                                   #version 460 core
+                                   uniform sampler2D uTexture;
+                                   uniform vec3 uEmissive;
+                                   uniform vec4 uTint;
 
-in vec3 vWorldPos;
-in vec3 vNormal;
-in vec2 vTexCoord;
+                                   in vec3 vWorldPos;
+                                   in vec3 vNormal;
+                                   in vec2 vTexCoord;
 
-out vec4 FragColor;
+                                   out vec4 FragColor;
 
-void main()
-{
-    vec4 tex = texture(uTexture, vTexCoord);
-    vec3 color = (uTint.rgb + uEmissive) * tex.rgb;
-    FragColor = vec4(color, uTint.a);
-}
-""";
+                                   void main()
+                                   {
+                                       vec4 tex = texture(uTexture, vTexCoord);
+                                       vec3 color = (uTint.rgb + uEmissive) * tex.rgb;
+                                       FragColor = vec4(color, uTint.a);
+                                   }
+                                   """;
 
     public void Initialize()
     {

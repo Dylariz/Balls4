@@ -46,124 +46,124 @@ internal sealed class ShadowShader
     private const int MaxLights = 15;
 
     private const string VertSrc = """
-#version 460 core
-layout(location = 0) in vec3 aPos;
-layout(location = 1) in vec3 aNormal;
-layout(location = 2) in vec3 aTexCoordAO;
+                                   #version 460 core
+                                   layout(location = 0) in vec3 aPos;
+                                   layout(location = 1) in vec3 aNormal;
+                                   layout(location = 2) in vec3 aTexCoordAO;
 
-uniform mat4 uProj;
-uniform mat4 uView;
-uniform mat4 uModel;
+                                   uniform mat4 uProj;
+                                   uniform mat4 uView;
+                                   uniform mat4 uModel;
 
-out vec3 vWorldPos;
-out vec3 vNormal;
-out vec2 vTexCoord;
-out float vAO;
+                                   out vec3 vWorldPos;
+                                   out vec3 vNormal;
+                                   out vec2 vTexCoord;
+                                   out float vAO;
 
-void main()
-{
-    vec4 worldPos = uModel * vec4(aPos, 1.0);
-    vWorldPos = worldPos.xyz;
-    vNormal = mat3(uModel) * aNormal;
-    vTexCoord = aTexCoordAO.xy;
-    vAO = aTexCoordAO.z;
-    gl_Position = uProj * uView * worldPos;
-}
-""";
+                                   void main()
+                                   {
+                                       vec4 worldPos = uModel * vec4(aPos, 1.0);
+                                       vWorldPos = worldPos.xyz;
+                                       vNormal = mat3(uModel) * aNormal;
+                                       vTexCoord = aTexCoordAO.xy;
+                                       vAO = aTexCoordAO.z;
+                                       gl_Position = uProj * uView * worldPos;
+                                   }
+                                   """;
 
     private const string FragSrc = """
-#version 460 core
-uniform vec3 uLightPos[15];
-uniform vec3 uLightDiffuse[15];
-uniform vec3 uLightAmbient[15];
-uniform vec3 uBallPos;
-uniform float uBallRadius;
-uniform vec3 uAmbient;
-uniform vec3 uTint;
-uniform sampler2D uTexture;
-uniform sampler2D uNormalMap;
-uniform float uNormalStrength;
-uniform vec3 uBouncePos;
-uniform vec3 uBounceDiffuse;
-uniform vec3 uBounceAmbient;
-uniform float uAOStrength;
+                                   #version 460 core
+                                   uniform vec3 uLightPos[15];
+                                   uniform vec3 uLightDiffuse[15];
+                                   uniform vec3 uLightAmbient[15];
+                                   uniform vec3 uBallPos;
+                                   uniform float uBallRadius;
+                                   uniform vec3 uAmbient;
+                                   uniform vec3 uTint;
+                                   uniform sampler2D uTexture;
+                                   uniform sampler2D uNormalMap;
+                                   uniform float uNormalStrength;
+                                   uniform vec3 uBouncePos;
+                                   uniform vec3 uBounceDiffuse;
+                                   uniform vec3 uBounceAmbient;
+                                   uniform float uAOStrength;
 
-in vec3 vWorldPos;
-in vec3 vNormal;
-in vec2 vTexCoord;
-in float vAO;
+                                   in vec3 vWorldPos;
+                                   in vec3 vNormal;
+                                   in vec2 vTexCoord;
+                                   in float vAO;
 
-out vec4 FragColor;
+                                   out vec4 FragColor;
 
-void main()
-{
-    vec3 N = normalize(vNormal);
+                                   void main()
+                                   {
+                                       vec3 N = normalize(vNormal);
 
-    if (uNormalStrength > 0.0)
-    {
-        vec3 nm = texture(uNormalMap, vTexCoord).rgb;
-        nm = nm * 2.0 - 1.0;
-        vec3 perturbed = N + nm.x * vec3(1.0, 0.0, 0.0)
-            + nm.z * vec3(0.0, 0.0, 1.0)
-            + (nm.y - 0.0) * N;
-        N = normalize(mix(N, normalize(perturbed), uNormalStrength));
-    }
+                                       if (uNormalStrength > 0.0)
+                                       {
+                                           vec3 nm = texture(uNormalMap, vTexCoord).rgb;
+                                           nm = nm * 2.0 - 1.0;
+                                           vec3 perturbed = N + nm.x * vec3(1.0, 0.0, 0.0)
+                                               + nm.z * vec3(0.0, 0.0, 1.0)
+                                               + (nm.y - 0.0) * N;
+                                           N = normalize(mix(N, normalize(perturbed), uNormalStrength));
+                                       }
 
-    vec3 litDiffuse = vec3(0.0);
-    vec3 litAmbient = vec3(0.0);
-    vec3 shadowedDiffuse = vec3(0.0);
-    float totalI = 0.001;
-    float shadowI = 0.0;
+                                       vec3 litDiffuse = vec3(0.0);
+                                       vec3 litAmbient = vec3(0.0);
+                                       vec3 shadowedDiffuse = vec3(0.0);
+                                       float totalI = 0.001;
+                                       float shadowI = 0.0;
 
-    for (int i = 0; i < 15; i++)
-    {
-        vec3 L = uLightPos[i] - vWorldPos;
-        float d = length(L);
-        float atten = 1.0 / (1.0 + 0.045 * d + 0.008 * d * d);
+                                       for (int i = 0; i < 15; i++)
+                                       {
+                                           vec3 L = uLightPos[i] - vWorldPos;
+                                           float d = length(L);
+                                           float atten = 1.0 / (1.0 + 0.045 * d + 0.008 * d * d);
 
-        float diff = max(dot(N, normalize(L)), 0.0);
-        float intensity = diff * atten;
+                                           float diff = max(dot(N, normalize(L)), 0.0);
+                                           float intensity = diff * atten;
 
-        litDiffuse += intensity * uLightDiffuse[i];
-        litAmbient += atten * uLightAmbient[i];
-        totalI += intensity;
+                                           litDiffuse += intensity * uLightDiffuse[i];
+                                           litAmbient += atten * uLightAmbient[i];
+                                           totalI += intensity;
 
-        if (intensity < 0.02) continue;
+                                           if (intensity < 0.02) continue;
 
-        vec3 toFrag = vWorldPos - uLightPos[i];
-        vec3 toBall = uBallPos - uLightPos[i];
-        float t = dot(toBall, toFrag) / dot(toFrag, toFrag);
-        t = clamp(t, 0.0, 1.0);
-        vec3 closest = uLightPos[i] + t * toFrag;
-        float distToBall = length(closest - uBallPos);
-        float shadow = smoothstep(uBallRadius * 0.85, uBallRadius * 1.3, distToBall);
+                                           vec3 toFrag = vWorldPos - uLightPos[i];
+                                           vec3 toBall = uBallPos - uLightPos[i];
+                                           float t = dot(toBall, toFrag) / dot(toFrag, toFrag);
+                                           t = clamp(t, 0.0, 1.0);
+                                           vec3 closest = uLightPos[i] + t * toFrag;
+                                           float distToBall = length(closest - uBallPos);
+                                           float shadow = smoothstep(uBallRadius * 0.85, uBallRadius * 1.3, distToBall);
 
-        shadowedDiffuse += (1.0 - shadow) * intensity * uLightDiffuse[i];
-        shadowI += (1.0 - shadow) * intensity;
-    }
+                                           shadowedDiffuse += (1.0 - shadow) * intensity * uLightDiffuse[i];
+                                           shadowI += (1.0 - shadow) * intensity;
+                                       }
 
-    float shadowFactor = shadowI / totalI;
-    shadowFactor *= shadowFactor;
+                                       float shadowFactor = shadowI / totalI;
+                                       shadowFactor *= shadowFactor;
 
-    vec3 color = uAmbient + litDiffuse + litAmbient - shadowedDiffuse * shadowFactor;
-    color = max(color, uAmbient * 0.5);
+                                       vec3 color = uAmbient + litDiffuse + litAmbient - shadowedDiffuse * shadowFactor;
+                                       color = max(color, uAmbient * 0.5);
 
-    {
-        vec3 L = uBouncePos - vWorldPos;
-        float d = length(L);
-        float atten = 1.0 / (1.0 + 0.07 * d + 0.015 * d * d);
-        float diff = max(dot(N, normalize(L)), 0.0);
-        color += diff * atten * uBounceDiffuse;
-        color += atten * uBounceAmbient;
-    }
+                                       {
+                                           vec3 L = uBouncePos - vWorldPos;
+                                           float d = length(L);
+                                           float atten = 1.0 / (1.0 + 0.07 * d + 0.015 * d * d);
+                                           float diff = max(dot(N, normalize(L)), 0.0);
+                                           color += diff * atten * uBounceDiffuse;
+                                           color += atten * uBounceAmbient;
+                                       }
 
-    vec4 tex = texture(uTexture, vTexCoord);
+                                       vec4 tex = texture(uTexture, vTexCoord);
 
-    color *= mix(1.0, vAO, uAOStrength);
+                                       color *= mix(1.0, vAO, uAOStrength);
 
-    FragColor = vec4(color * uTint * tex.rgb, 1.0);
-}
-""";
+                                       FragColor = vec4(color * uTint * tex.rgb, 1.0);
+                                   }
+                                   """;
 
     public void Initialize()
     {

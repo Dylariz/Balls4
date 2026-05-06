@@ -116,8 +116,12 @@ internal sealed class WatcherEntity : HorrorEntity
 
     private static void EmitVert(List<float> buf, float px, float py, float pz, float nx, float ny, float nz)
     {
-        buf.Add(px); buf.Add(py); buf.Add(pz);
-        buf.Add(nx); buf.Add(ny); buf.Add(nz);
+        buf.Add(px);
+        buf.Add(py);
+        buf.Add(pz);
+        buf.Add(nx);
+        buf.Add(ny);
+        buf.Add(nz);
     }
 
     private static void EmitExtrudedQuad(List<float> buf, float x0, float y0, float x1, float y1)
@@ -225,7 +229,7 @@ internal sealed class WatcherEntity : HorrorEntity
             // Jitter: Scale then Translate in local space, then baseModel positions it
             // OpenTK row-major: jitterLocal=S*T → GPU sees T_col*S_col → GLSL T*S (translate after scale)
             Matrix4 jitterLocal = Matrix4.CreateScale(scale, scale, scale)
-                * Matrix4.CreateTranslation(jx, jy, 0f);
+                                  * Matrix4.CreateTranslation(jx, jy, 0f);
             Matrix4 model = jitterLocal * baseModel;
             _shader.SetModelMatrix(ref model);
 
@@ -255,7 +259,7 @@ internal sealed class WatcherEntity : HorrorEntity
             float jy = (Random.Shared.NextSingle() * 2f - 1f) * 0.1f;
             float stretch = 1f + chargeProgress;
             Matrix4 jitterLocal = Matrix4.CreateScale(1f, 1f, stretch)
-                * Matrix4.CreateTranslation(jx, jy, 0f);
+                                  * Matrix4.CreateTranslation(jx, jy, 0f);
             Matrix4 model = jitterLocal * baseModel;
             _shader.SetModelMatrix(ref model);
 
@@ -275,5 +279,7 @@ internal sealed class WatcherEntity : HorrorEntity
         }
     }
 
-    public override void OnTriggerJumpscare() { }
+    public override void OnTriggerJumpscare()
+    {
+    }
 }

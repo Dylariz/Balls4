@@ -18,47 +18,47 @@ internal sealed class ParticleShader
     private int _uMode;
 
     private const string VertSrc = """
-        #version 460 core
-        layout(location = 0) in vec3 aPos;
-        layout(location = 1) in vec4 aColor;
-        layout(location = 2) in float aSize;
+                                   #version 460 core
+                                   layout(location = 0) in vec3 aPos;
+                                   layout(location = 1) in vec4 aColor;
+                                   layout(location = 2) in float aSize;
 
-        uniform mat4 uProj;
-        uniform mat4 uView;
-        uniform int uMode; // 0 = quad, 1 = point
+                                   uniform mat4 uProj;
+                                   uniform mat4 uView;
+                                   uniform int uMode; // 0 = quad, 1 = point
 
-        out vec4 vColor;
+                                   out vec4 vColor;
 
-        void main()
-        {
-            vColor = aColor;
-            gl_Position = uProj * uView * vec4(aPos, 1.0);
-            if (uMode == 1)
-                gl_PointSize = aSize;
-        }
-        """;
+                                   void main()
+                                   {
+                                       vColor = aColor;
+                                       gl_Position = uProj * uView * vec4(aPos, 1.0);
+                                       if (uMode == 1)
+                                           gl_PointSize = aSize;
+                                   }
+                                   """;
 
     private const string FragSrc = """
-        #version 460 core
-        in vec4 vColor;
-        uniform int uMode;
-        out vec4 FragColor;
+                                   #version 460 core
+                                   in vec4 vColor;
+                                   uniform int uMode;
+                                   out vec4 FragColor;
 
-        void main()
-        {
-            if (uMode == 1)
-            {
-                float d = length(gl_PointCoord - 0.5);
-                if (d > 0.5) discard;
-                float alpha = 1.0 - smoothstep(0.35, 0.5, d);
-                FragColor = vec4(vColor.rgb, vColor.a * alpha);
-            }
-            else
-            {
-                FragColor = vColor;
-            }
-        }
-        """;
+                                   void main()
+                                   {
+                                       if (uMode == 1)
+                                       {
+                                           float d = length(gl_PointCoord - 0.5);
+                                           if (d > 0.5) discard;
+                                           float alpha = 1.0 - smoothstep(0.35, 0.5, d);
+                                           FragColor = vec4(vColor.rgb, vColor.a * alpha);
+                                       }
+                                       else
+                                       {
+                                           FragColor = vColor;
+                                       }
+                                   }
+                                   """;
 
     public void Initialize()
     {

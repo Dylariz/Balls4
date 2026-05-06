@@ -19,7 +19,7 @@ internal sealed class BallAudioLayer
     private float _prevVY;
     private float _rollingSmooth;
     private bool _rollingFading;
-    private float _rollingGrace; // защита от дёргания при кратком отскоке
+    private float _rollingGrace;
 
     private const float LandingThreshold = 0.3f;
     private const float MaxLandingVelocity = 15f;
@@ -58,28 +58,24 @@ internal sealed class BallAudioLayer
         if (!shouldRoll && _rollingActive && !_rollingFading)
         {
             _rollingGrace += dt;
-            if (_rollingGrace > 0.2f) // 200ms grace перед fade-out
+            if (_rollingGrace > 0.4f)
                 _rollingFading = true;
         }
         else if (shouldRoll)
         {
             _rollingGrace = 0f;
             if (_rollingFading)
-                _rollingFading = false; // мяч вернулся на землю — отменяем затухание
+                _rollingFading = false;
         }
 
-        if (_rollingActive && !_rollingFading)
+        if (_rollingActive)
         {
             float t = Math.Clamp(hspeed / World.MaxHSpeed, 0f, 1f);
-            float targetVol = 0.014f + t * t * (0.175f - 0.014f);
-            _rollingSmooth += (targetVol - _rollingSmooth) * 0.1f;
-            _engine.SetSourceGain(AudioEngine.SrcBallRolling, _rollingSmooth);
-        }
+            float targetVol = shouldRoll ? 0.014f + t * t * (0.175f - 0.014f) : 0f;
+            float speed = _rollingFading ? 1.5f : 4f;
+            _rollingSmooth += (targetVol - _rollingSmooth) * Math.Clamp(speed * dt, 0f, 1f);
 
-        if (_rollingFading)
-        {
-            _rollingSmooth -= dt * 0.5f;
-            if (_rollingSmooth <= 0f)
+            if (_rollingSmooth < 0.001f && !shouldRoll)
             {
                 StopRolling();
                 _rollingFading = false;

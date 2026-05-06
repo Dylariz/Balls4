@@ -35,10 +35,10 @@ internal sealed class LevelVboBuilder
     {
         var ctx = new List<Box>();
         for (int dz = -1; dz <= 1; dz++)
-            for (int dx = -1; dx <= 1; dx++)
-                if (_cells.TryGetValue((cx + dx, cz + dz), out var nb))
-                    for (int bi = 0; bi < nb.OwnedBoxCount; bi++)
-                        ctx.Add(nb.GetOwnedBox(bi));
+        for (int dx = -1; dx <= 1; dx++)
+            if (_cells.TryGetValue((cx + dx, cz + dz), out var nb))
+                for (int bi = 0; bi < nb.OwnedBoxCount; bi++)
+                    ctx.Add(nb.GetOwnedBox(bi));
 
         var buf = new List<float>();
 
@@ -180,6 +180,7 @@ internal sealed class LevelVboBuilder
                     _lightShader!.SetEmissive(0.85f, 0.82f, 0.72f);
                     _lightShader!.SetTint(1f, 1f, 1f, 1f);
                 }
+
                 // Core: shader required
                 GL.ActiveTexture(TextureUnit.Texture0);
                 GL.BindTexture(TextureTarget.Texture2D, LightFixTex.Id);
@@ -194,6 +195,7 @@ internal sealed class LevelVboBuilder
                     _lightShader!.SetEmissive(0f, 0f, 0f);
                     _lightShader!.SetTint(0.55f, 0.52f, 0.45f, 1f);
                 }
+
                 // Core: shader required
                 GL.DrawArrays(PrimitiveType.Triangles, cell.LightSideStart, cell.LightSideCount);
             }
@@ -345,14 +347,14 @@ internal sealed class LevelVboBuilder
             if (isXPlane)
             {
                 touches = MathF.Abs(other.MinX - planeCoord) < 0.01f
-                    || MathF.Abs(other.MaxX - planeCoord) < 0.01f;
+                          || MathF.Abs(other.MaxX - planeCoord) < 0.01f;
                 oMin = other.MinZ;
                 oMax = other.MaxZ;
             }
             else
             {
                 touches = MathF.Abs(other.MinZ - planeCoord) < 0.01f
-                    || MathF.Abs(other.MaxZ - planeCoord) < 0.01f;
+                          || MathF.Abs(other.MaxZ - planeCoord) < 0.01f;
                 oMin = other.MinX;
                 oMax = other.MaxX;
             }
@@ -406,9 +408,14 @@ internal sealed class LevelVboBuilder
     private static void Emit(List<float> buf, float px, float py, float pz,
         float nx, float ny, float nz, float s, float t, float ao)
     {
-        buf.Add(px); buf.Add(py); buf.Add(pz);
-        buf.Add(nx); buf.Add(ny); buf.Add(nz);
-        buf.Add(s); buf.Add(t);
+        buf.Add(px);
+        buf.Add(py);
+        buf.Add(pz);
+        buf.Add(nx);
+        buf.Add(ny);
+        buf.Add(nz);
+        buf.Add(s);
+        buf.Add(t);
         buf.Add(ao);
     }
 
@@ -454,11 +461,11 @@ internal sealed class LevelVboBuilder
 
         Emit(buf, xFrom, yMax, z, nx, ny, nz, xFrom / WallUvScale, yMax / WallUvScale, aoTL);
         Emit(buf, xFrom, yMin, z, nx, ny, nz, xFrom / WallUvScale, yMin / WallUvScale, aoBL);
-        Emit(buf, xTo,   yMin, z, nx, ny, nz, xTo   / WallUvScale, yMin / WallUvScale, aoBR);
+        Emit(buf, xTo, yMin, z, nx, ny, nz, xTo / WallUvScale, yMin / WallUvScale, aoBR);
 
         Emit(buf, xFrom, yMax, z, nx, ny, nz, xFrom / WallUvScale, yMax / WallUvScale, aoTL);
-        Emit(buf, xTo,   yMin, z, nx, ny, nz, xTo   / WallUvScale, yMin / WallUvScale, aoBR);
-        Emit(buf, xTo,   yMax, z, nx, ny, nz, xTo   / WallUvScale, yMax / WallUvScale, aoTR);
+        Emit(buf, xTo, yMin, z, nx, ny, nz, xTo / WallUvScale, yMin / WallUvScale, aoBR);
+        Emit(buf, xTo, yMax, z, nx, ny, nz, xTo / WallUvScale, yMax / WallUvScale, aoTR);
     }
 
     private static void EmitTessWallZ(List<float> buf, float zFrom, float zTo, float yMin, float yMax,
@@ -471,11 +478,11 @@ internal sealed class LevelVboBuilder
 
         Emit(buf, x, yMax, zFrom, nx, ny, nz, zFrom / WallUvScale, yMax / WallUvScale, aoTL);
         Emit(buf, x, yMin, zFrom, nx, ny, nz, zFrom / WallUvScale, yMin / WallUvScale, aoBL);
-        Emit(buf, x, yMin, zTo,   nx, ny, nz, zTo   / WallUvScale, yMin / WallUvScale, aoBR);
+        Emit(buf, x, yMin, zTo, nx, ny, nz, zTo / WallUvScale, yMin / WallUvScale, aoBR);
 
         Emit(buf, x, yMax, zFrom, nx, ny, nz, zFrom / WallUvScale, yMax / WallUvScale, aoTL);
-        Emit(buf, x, yMin, zTo,   nx, ny, nz, zTo   / WallUvScale, yMin / WallUvScale, aoBR);
-        Emit(buf, x, yMax, zTo,   nx, ny, nz, zTo   / WallUvScale, yMax / WallUvScale, aoTR);
+        Emit(buf, x, yMin, zTo, nx, ny, nz, zTo / WallUvScale, yMin / WallUvScale, aoBR);
+        Emit(buf, x, yMax, zTo, nx, ny, nz, zTo / WallUvScale, yMax / WallUvScale, aoTR);
     }
 
     // ── Светильники (8-float format, no AO) ───────────────────────────
@@ -526,9 +533,14 @@ internal sealed class LevelVboBuilder
     private static void EmitLight(List<float> buf, float px, float py, float pz,
         float nx, float ny, float nz, float s, float t)
     {
-        buf.Add(px); buf.Add(py); buf.Add(pz);
-        buf.Add(nx); buf.Add(ny); buf.Add(nz);
-        buf.Add(s); buf.Add(t);
+        buf.Add(px);
+        buf.Add(py);
+        buf.Add(pz);
+        buf.Add(nx);
+        buf.Add(ny);
+        buf.Add(nz);
+        buf.Add(s);
+        buf.Add(t);
     }
 
     private static void EmitQuadLight(List<float> buf,

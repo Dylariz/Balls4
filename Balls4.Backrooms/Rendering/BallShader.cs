@@ -23,62 +23,62 @@ internal sealed class BallShader
     private const int MaxLights = 7;
 
     private const string VertSrc = """
-#version 460 core
-layout(location = 0) in vec3 aPos;
-layout(location = 1) in vec3 aNormal;
-layout(location = 2) in vec2 aTexCoord;
+                                   #version 460 core
+                                   layout(location = 0) in vec3 aPos;
+                                   layout(location = 1) in vec3 aNormal;
+                                   layout(location = 2) in vec2 aTexCoord;
 
-uniform mat4 uProj;
-uniform mat4 uView;
-uniform mat4 uModel;
+                                   uniform mat4 uProj;
+                                   uniform mat4 uView;
+                                   uniform mat4 uModel;
 
-out vec3 vWorldPos;
-out vec3 vNormal;
-out vec2 vTexCoord;
+                                   out vec3 vWorldPos;
+                                   out vec3 vNormal;
+                                   out vec2 vTexCoord;
 
-void main()
-{
-    vec4 worldPos = uModel * vec4(aPos, 1.0);
-    vWorldPos = worldPos.xyz;
-    vNormal = mat3(uModel) * aNormal;
-    vTexCoord = aTexCoord;
-    gl_Position = uProj * uView * worldPos;
-}
-""";
+                                   void main()
+                                   {
+                                       vec4 worldPos = uModel * vec4(aPos, 1.0);
+                                       vWorldPos = worldPos.xyz;
+                                       vNormal = mat3(uModel) * aNormal;
+                                       vTexCoord = aTexCoord;
+                                       gl_Position = uProj * uView * worldPos;
+                                   }
+                                   """;
 
     private const string FragSrc = """
-#version 460 core
-uniform sampler2D uTexture;
-uniform vec3 uLightPos[7];
-uniform vec3 uLightDiffuse[7];
-uniform vec3 uLightAmbient[7];
-uniform vec3 uAmbient;
+                                   #version 460 core
+                                   uniform sampler2D uTexture;
+                                   uniform vec3 uLightPos[7];
+                                   uniform vec3 uLightDiffuse[7];
+                                   uniform vec3 uLightAmbient[7];
+                                   uniform vec3 uAmbient;
 
-in vec3 vWorldPos;
-in vec3 vNormal;
-in vec2 vTexCoord;
+                                   in vec3 vWorldPos;
+                                   in vec3 vNormal;
+                                   in vec2 vTexCoord;
 
-out vec4 FragColor;
+                                   out vec4 FragColor;
 
-void main()
-{
-    vec3 N = normalize(vNormal);
-    vec3 color = uAmbient * 3.0;  // bright enough to see
+                                   void main()
+                                   {
+                                       vec3 N = normalize(vNormal);
+                                       vec3 color = uAmbient * 3.0;  // bright enough to see
 
-    for (int i = 0; i < 7; i++)
-    {
-        vec3 L = uLightPos[i] - vWorldPos;
-        float d = length(L);
-        float atten = 1.0 / (1.0 + 0.045 * d + 0.008 * d * d);
-        float diff = max(dot(N, normalize(L)), 0.0);
-        color += diff * atten * uLightDiffuse[i];
-        color += atten * uLightAmbient[i];
-    }
+                                       for (int i = 0; i < 7; i++)
+                                       {
+                                           vec3 L = uLightPos[i] - vWorldPos;
+                                           float d = length(L);
+                                           float atten = 1.0 / (1.0 + 0.045 * d + 0.008 * d * d);
+                                           float diff = max(dot(N, normalize(L)), 0.0);
+                                           color += diff * atten * uLightDiffuse[i];
+                                           color += atten * uLightAmbient[i];
+                                       }
 
-    vec4 tex = texture(uTexture, vTexCoord);
-    FragColor = vec4(color * tex.rgb, 1.0);
-}
-""";
+                                       vec4 tex = texture(uTexture, vTexCoord);
+                                       FragColor = vec4(color * tex.rgb, 1.0);
+                                   }
+                                   """;
 
     public void Initialize()
     {
@@ -157,8 +157,12 @@ void main()
                 posBuf[i * 3] = lightPositions[idx * 4];
                 posBuf[i * 3 + 1] = lightPositions[idx * 4 + 1];
                 posBuf[i * 3 + 2] = lightPositions[idx * 4 + 2];
-                diffBuf[i * 3] = rD; diffBuf[i * 3 + 1] = gD; diffBuf[i * 3 + 2] = bD;
-                ambBuf[i * 3] = 0.008f * flicker; ambBuf[i * 3 + 1] = 0.007f * flicker; ambBuf[i * 3 + 2] = 0.005f * flicker;
+                diffBuf[i * 3] = rD;
+                diffBuf[i * 3 + 1] = gD;
+                diffBuf[i * 3 + 2] = bD;
+                ambBuf[i * 3] = 0.008f * flicker;
+                ambBuf[i * 3 + 1] = 0.007f * flicker;
+                ambBuf[i * 3 + 2] = 0.005f * flicker;
             }
             else
             {

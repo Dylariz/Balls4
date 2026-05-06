@@ -25,6 +25,7 @@ internal sealed class HorrorAudioLayer
     private float _heartbeatGain;
     private bool _jumpscarePlayed;
     private float _footstepTimer;
+    private float _humGain;
 
     private const float WhisperCooldown = 5f;
     private const float HeartbeatMinProximity = 0.15f;
@@ -56,14 +57,15 @@ internal sealed class HorrorAudioLayer
 
         // ── Proximity hum — non-spatial ("в голове") ──
         bool humActive = _engine.IsSourcePlaying(AudioEngine.SrcHorrorHum);
+        float targetHumGain = proximity > 0.05f ? Math.Clamp(proximity * 0.9f, 0f, 0.9f) : 0f;
+        _humGain += (targetHumGain - _humGain) * dt * 2f;
 
-        if (proximity > 0.05f)
+        if (_humGain > 0.01f)
         {
-            float humGain = Math.Clamp(proximity * 0.9f, 0f, 0.9f);
             if (!humActive)
-                _engine.PlayLoop(AudioEngine.SrcHorrorHum, _proximityHumBuffer, 0, 0, 0, humGain, spatial: false);
+                _engine.PlayLoop(AudioEngine.SrcHorrorHum, _proximityHumBuffer, 0, 0, 0, _humGain, spatial: false);
             else
-                _engine.SetSourceGain(AudioEngine.SrcHorrorHum, humGain);
+                _engine.SetSourceGain(AudioEngine.SrcHorrorHum, _humGain);
         }
         else if (humActive)
         {

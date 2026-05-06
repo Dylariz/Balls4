@@ -132,21 +132,30 @@ internal sealed class HorrorSpawner
                 _moveDirX = _moveDirX * 0.85f + nx * 0.15f;
                 _moveDirZ = _moveDirZ * 0.85f + nz * 0.15f;
                 float len = MathF.Sqrt(_moveDirX * _moveDirX + _moveDirZ * _moveDirZ);
-                if (len > 0.001f) { _moveDirX /= len; _moveDirZ /= len; }
+                if (len > 0.001f)
+                {
+                    _moveDirX /= len;
+                    _moveDirZ /= len;
+                }
             }
             else
             {
-                _moveDirX = nx; _moveDirZ = nz; _hasMoveDir = true;
+                _moveDirX = nx;
+                _moveDirZ = nz;
+                _hasMoveDir = true;
             }
         }
-        _prevBallX = ball.X; _prevBallZ = ball.Z;
+
+        _prevBallX = ball.X;
+        _prevBallZ = ball.Z;
 
         // Трекинг неподвижности мяча
         float idleDx = ball.X - _lastBallX;
         float idleDz = ball.Z - _lastBallZ;
         if (idleDx * idleDx + idleDz * idleDz > 0.5f)
         {
-            _lastBallX = ball.X; _lastBallZ = ball.Z;
+            _lastBallX = ball.X;
+            _lastBallZ = ball.Z;
         }
         else
         {
@@ -171,8 +180,8 @@ internal sealed class HorrorSpawner
             float intensity = _entity.State == HorrorEntity.HorrorState.Watched
                 ? _entity.GazeTimer / _entity.GetGazeThreshold()
                 : _entity.State == HorrorEntity.HorrorState.Charging
-                ? Math.Clamp(_entity.ChargeTimer / _entity.ChargeDuration, 0f, 1f)
-                : 0f;
+                    ? Math.Clamp(_entity.ChargeTimer / _entity.ChargeDuration, 0f, 1f)
+                    : 0f;
             _particles.Update(dt, _entity.PosX, _entity.PosY, _entity.PosZ,
                 _entity.State, intensity, camera.EyeX, camera.EyeZ);
 
@@ -198,7 +207,9 @@ internal sealed class HorrorSpawner
                         _entity.Reposition(rx, ry, rz);
                         _repositionTimer = 15f;
                         _repositionFailCount = 0;
-                        if (World.DebugLog) Console.WriteLine($"[Horror] REPOSITIONED to ({rx:F1}, {ry:F1}, {rz:F1}) — dist={_entity.DistToCameraXZ(camera.EyeX, camera.EyeZ):F1}");
+                        if (World.DebugLog)
+                            Console.WriteLine(
+                                $"[Horror] REPOSITIONED to ({rx:F1}, {ry:F1}, {rz:F1}) — dist={_entity.DistToCameraXZ(camera.EyeX, camera.EyeZ):F1}");
                     }
                     else
                     {
@@ -226,6 +237,7 @@ internal sealed class HorrorSpawner
                     _fadingOut = true;
                     _guaranteedRespawn = true;
                 }
+
                 _entity = null;
             }
             else
@@ -243,6 +255,7 @@ internal sealed class HorrorSpawner
                 if (World.DebugLog) Console.WriteLine("[Horror] Fadeout done — spawn cycle resumes");
                 _fadingOut = false;
             }
+
             if (_fadingOut)
                 return;
         }
@@ -280,11 +293,16 @@ internal sealed class HorrorSpawner
         _consecutiveSpawnFailures = 0;
 
         var entity = CreateEntity();
-        entity.PosX = sx; entity.PosY = sy; entity.PosZ = sz;
+        entity.PosX = sx;
+        entity.PosY = sy;
+        entity.PosZ = sz;
         entity.State = HorrorEntity.HorrorState.Hidden;
 
-        float spawnDist = entity.DistToCameraXZ(camera.EyeX, camera.EyeZ);
-        if (World.DebugLog) Console.WriteLine($"[Horror] SPAWNED at ({sx:F1}, {sy:F1}, {sz:F1}) — dist={spawnDist:F1}");
+        if (World.DebugLog)
+        {
+            float spawnDist = entity.DistToCameraXZ(camera.EyeX, camera.EyeZ);
+            Console.WriteLine($"[Horror] SPAWNED at ({sx:F1}, {sy:F1}, {sz:F1}) — dist={spawnDist:F1}");
+        }
 
         _needsGlInit = true;
         _entity = entity;
@@ -355,7 +373,9 @@ internal sealed class HorrorSpawner
             if (moveDot > 0.1f && Random.Shared.NextDouble() > 0.8f) continue;
             if (moveDot < -0.3f && Random.Shared.NextDouble() > 0.25f) continue;
 
-            x = cx; y = cy; z = cz;
+            x = cx;
+            y = cy;
+            z = cz;
             return true;
         }
 
@@ -379,7 +399,9 @@ internal sealed class HorrorSpawner
             float moveDot = clen > 0.001f ? (moveX * cdx / clen + moveZ * cdz / clen) : 0f;
             if (moveDot > 0.1f && Random.Shared.NextDouble() > 0.85f) continue;
 
-            x = cx; y = cy; z = cz;
+            x = cx;
+            y = cy;
+            z = cz;
             return true;
         }
 
@@ -437,7 +459,9 @@ internal sealed class HorrorSpawner
             float dot = fwdX * ddx / len + fwdZ * ddz / len;
             if (dot > 0.0f) continue;
 
-            x = sx; y = sy; z = sz;
+            x = sx;
+            y = sy;
+            z = sz;
             return true;
         }
 
@@ -468,7 +492,9 @@ internal sealed class HorrorSpawner
             if (!level.RayHitsWall(camera.EyeX, camera.EyeY, camera.EyeZ, sx, sy + 2f, sz))
                 continue;
 
-            x = sx; y = sy; z = sz;
+            x = sx;
+            y = sy;
+            z = sz;
             return true;
         }
 
@@ -501,7 +527,9 @@ internal sealed class HorrorSpawner
             float dot = fwdX * ddx / len + fwdZ * ddz / len;
             if (dot > 0.9f) continue;
 
-            x = sx; y = sy; z = sz;
+            x = sx;
+            y = sy;
+            z = sz;
             return true;
         }
 
@@ -527,7 +555,9 @@ internal sealed class HorrorSpawner
             if (!level.RayHitsWall(camera.EyeX, camera.EyeY, camera.EyeZ, sx, sy + 2f, sz))
                 continue;
 
-            x = sx; y = sy; z = sz;
+            x = sx;
+            y = sy;
+            z = sz;
             return true;
         }
 
@@ -563,19 +593,13 @@ internal sealed class HorrorSpawner
         _particles.Draw(time, ref projMatrix, ref viewMatrix);
     }
 
-    private OverlayShader? _overlayShader;
-
-    private FlatColorShader? _flatColorShader;
-
     public void SetFlatColorShader(FlatColorShader shader)
     {
-        _flatColorShader = shader;
         _overlay.SetFlatColorShader(shader);
     }
 
     public void SetOverlayShader(OverlayShader shader)
     {
-        _overlayShader = shader;
         _overlay.SetShader(shader);
     }
 

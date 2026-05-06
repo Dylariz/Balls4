@@ -152,7 +152,6 @@ public partial class MainForm : Form
 
         _projMatrix = Matrix4.CreatePerspectiveFieldOfView(
             MathHelper.DegreesToRadians(65f), aspect, 0.1f, 2000f);
-
     }
 
     private void OnGLControlPaint(object? sender, PaintEventArgs e)

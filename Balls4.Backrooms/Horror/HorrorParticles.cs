@@ -337,30 +337,60 @@ internal sealed class HorrorParticles
 
             // Triangle 1: BL, BR, TR
             int off = quadVerts * 8;
-            _quadBuf[off] = blX; _quadBuf[off + 1] = blY; _quadBuf[off + 2] = blZ;
-            _quadBuf[off + 3] = cr; _quadBuf[off + 4] = cg; _quadBuf[off + 5] = cb; _quadBuf[off + 6] = alpha;
+            _quadBuf[off] = blX;
+            _quadBuf[off + 1] = blY;
+            _quadBuf[off + 2] = blZ;
+            _quadBuf[off + 3] = cr;
+            _quadBuf[off + 4] = cg;
+            _quadBuf[off + 5] = cb;
+            _quadBuf[off + 6] = alpha;
             _quadBuf[off + 7] = s;
             off += 8;
-            _quadBuf[off] = brX; _quadBuf[off + 1] = brY; _quadBuf[off + 2] = brZ;
-            _quadBuf[off + 3] = cr; _quadBuf[off + 4] = cg; _quadBuf[off + 5] = cb; _quadBuf[off + 6] = alpha;
+            _quadBuf[off] = brX;
+            _quadBuf[off + 1] = brY;
+            _quadBuf[off + 2] = brZ;
+            _quadBuf[off + 3] = cr;
+            _quadBuf[off + 4] = cg;
+            _quadBuf[off + 5] = cb;
+            _quadBuf[off + 6] = alpha;
             _quadBuf[off + 7] = s;
             off += 8;
-            _quadBuf[off] = trX; _quadBuf[off + 1] = trY; _quadBuf[off + 2] = trZ;
-            _quadBuf[off + 3] = cr; _quadBuf[off + 4] = cg; _quadBuf[off + 5] = cb; _quadBuf[off + 6] = alpha;
+            _quadBuf[off] = trX;
+            _quadBuf[off + 1] = trY;
+            _quadBuf[off + 2] = trZ;
+            _quadBuf[off + 3] = cr;
+            _quadBuf[off + 4] = cg;
+            _quadBuf[off + 5] = cb;
+            _quadBuf[off + 6] = alpha;
             _quadBuf[off + 7] = s;
             off += 8;
 
             // Triangle 2: BL, TR, TL
-            _quadBuf[off] = blX; _quadBuf[off + 1] = blY; _quadBuf[off + 2] = blZ;
-            _quadBuf[off + 3] = cr; _quadBuf[off + 4] = cg; _quadBuf[off + 5] = cb; _quadBuf[off + 6] = alpha;
+            _quadBuf[off] = blX;
+            _quadBuf[off + 1] = blY;
+            _quadBuf[off + 2] = blZ;
+            _quadBuf[off + 3] = cr;
+            _quadBuf[off + 4] = cg;
+            _quadBuf[off + 5] = cb;
+            _quadBuf[off + 6] = alpha;
             _quadBuf[off + 7] = s;
             off += 8;
-            _quadBuf[off] = trX; _quadBuf[off + 1] = trY; _quadBuf[off + 2] = trZ;
-            _quadBuf[off + 3] = cr; _quadBuf[off + 4] = cg; _quadBuf[off + 5] = cb; _quadBuf[off + 6] = alpha;
+            _quadBuf[off] = trX;
+            _quadBuf[off + 1] = trY;
+            _quadBuf[off + 2] = trZ;
+            _quadBuf[off + 3] = cr;
+            _quadBuf[off + 4] = cg;
+            _quadBuf[off + 5] = cb;
+            _quadBuf[off + 6] = alpha;
             _quadBuf[off + 7] = s;
             off += 8;
-            _quadBuf[off] = tlX; _quadBuf[off + 1] = tlY; _quadBuf[off + 2] = tlZ;
-            _quadBuf[off + 3] = cr; _quadBuf[off + 4] = cg; _quadBuf[off + 5] = cb; _quadBuf[off + 6] = alpha;
+            _quadBuf[off] = tlX;
+            _quadBuf[off + 1] = tlY;
+            _quadBuf[off + 2] = tlZ;
+            _quadBuf[off + 3] = cr;
+            _quadBuf[off + 4] = cg;
+            _quadBuf[off + 5] = cb;
+            _quadBuf[off + 6] = alpha;
             _quadBuf[off + 7] = s;
 
             quadVerts += 6;
@@ -392,8 +422,13 @@ internal sealed class HorrorParticles
                 alpha *= Math.Clamp(_fadeTimer / FadeOutDuration, 0f, 1f);
 
             int off = pointVerts * 8;
-            _pointBuf[off] = p.X; _pointBuf[off + 1] = p.Y; _pointBuf[off + 2] = p.Z;
-            _pointBuf[off + 3] = p.R * alpha; _pointBuf[off + 4] = p.G * alpha; _pointBuf[off + 5] = p.B; _pointBuf[off + 6] = alpha;
+            _pointBuf[off] = p.X;
+            _pointBuf[off + 1] = p.Y;
+            _pointBuf[off + 2] = p.Z;
+            _pointBuf[off + 3] = p.R * alpha;
+            _pointBuf[off + 4] = p.G * alpha;
+            _pointBuf[off + 5] = p.B;
+            _pointBuf[off + 6] = alpha;
             _pointBuf[off + 7] = 5f; // point size
 
             pointVerts++;

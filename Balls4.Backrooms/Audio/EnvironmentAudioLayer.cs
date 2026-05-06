@@ -14,20 +14,16 @@ internal sealed class EnvironmentAudioLayer
     private int _lampHumBuffer;
     private readonly int[] _dripBuffers = new int[4];
     private readonly int[] _crackleBuffers = new int[3];
-    private readonly int[] _distantDoorBuffers = new int[2];
 
     // Таймеры событий
     private float _dripTimer;
     private float _crackleTimer;
-    private float _doorTimer;
     private bool _lampHumActive;
 
-    private const float DripMinInterval = 3f;
-    private const float DripMaxInterval = 12f;
-    private const float CrackleMinInterval = 6f;
-    private const float CrackleMaxInterval = 20f;
-    private const float DoorMinInterval = 25f;
-    private const float DoorMaxInterval = 80f;
+    private const float DripMinInterval = 8f;
+    private const float DripMaxInterval = 15f;
+    private const float CrackleMinInterval = 30f;
+    private const float CrackleMaxInterval = 50f;
 
     public EnvironmentAudioLayer(AudioEngine engine)
     {
@@ -41,8 +37,6 @@ internal sealed class EnvironmentAudioLayer
             _dripBuffers[i] = AudioGenerator.GenerateDripBuffer(i);
         for (int i = 0; i < _crackleBuffers.Length; i++)
             _crackleBuffers[i] = AudioGenerator.GenerateCrackleBuffer(i);
-        for (int i = 0; i < _distantDoorBuffers.Length; i++)
-            _distantDoorBuffers[i] = AudioGenerator.GenerateDistantDoorBuffer(i);
         ResetTimers();
     }
 
@@ -69,14 +63,6 @@ internal sealed class EnvironmentAudioLayer
             PlayCrackle(camX, camY, camZ);
             _crackleTimer = CrackleMinInterval + (float)Random.Shared.NextDouble() * (CrackleMaxInterval - CrackleMinInterval);
         }
-
-        // ── Далёкая дверь ──
-        _doorTimer -= dt;
-        if (_doorTimer <= 0f)
-        {
-            PlayDistantDoor(camX, camY, camZ);
-            _doorTimer = DoorMinInterval + (float)Random.Shared.NextDouble() * (DoorMaxInterval - DoorMinInterval);
-        }
     }
 
     private void UpdateLampHum(BackroomsLevel level, float camX, float camY, float camZ)
@@ -96,7 +82,9 @@ internal sealed class EnvironmentAudioLayer
             if (dist < bestDist)
             {
                 bestDist = dist;
-                lx = px; ly = py; lz = pz;
+                lx = px;
+                ly = py;
+                lz = pz;
             }
         }
 
@@ -107,6 +95,7 @@ internal sealed class EnvironmentAudioLayer
             {
                 _engine.SetSourceGain(AudioEngine.SrcLampHum, 0f);
             }
+
             return;
         }
 
@@ -141,20 +130,10 @@ internal sealed class EnvironmentAudioLayer
         _engine.PlayOneShot(_crackleBuffers[variant], camX + dx, camY + 2f, camZ + dz, 0.3f, 1f);
     }
 
-    private void PlayDistantDoor(float camX, float camY, float camZ)
-    {
-        int variant = Random.Shared.Next(_distantDoorBuffers.Length);
-        // Далёкая дверь — за 30-50м
-        float dx = (Random.Shared.NextSingle() - 0.5f) * 40f;
-        float dz = (Random.Shared.NextSingle() - 0.5f) * 40f;
-        _engine.PlayOneShot(_distantDoorBuffers[variant], camX + dx, camY, camZ + dz, 0.5f, 1f);
-    }
-
     private void ResetTimers()
     {
         _dripTimer = DripMinInterval + (float)Random.Shared.NextDouble() * 10f;
         _crackleTimer = CrackleMinInterval + (float)Random.Shared.NextDouble() * 15f;
-        _doorTimer = DoorMinInterval + (float)Random.Shared.NextDouble() * 60f;
     }
 
     public void StopAll()

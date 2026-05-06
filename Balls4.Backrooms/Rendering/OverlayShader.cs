@@ -20,48 +20,48 @@ internal sealed class OverlayShader
     private int _uAtlasUv;
 
     private const string VertSrc = """
-        #version 460 core
-        layout(location = 0) in vec2 aPos;
-        layout(location = 1) in vec2 aTexCoord;
+                                   #version 460 core
+                                   layout(location = 0) in vec2 aPos;
+                                   layout(location = 1) in vec2 aTexCoord;
 
-        uniform mat4 uProj;
-        uniform mat4 uView;
-        uniform mat4 uModel;
+                                   uniform mat4 uProj;
+                                   uniform mat4 uView;
+                                   uniform mat4 uModel;
 
-        out vec2 vTexCoord;
+                                   out vec2 vTexCoord;
 
-        void main()
-        {
-            vTexCoord = aTexCoord;
-            gl_Position = uProj * uView * uModel * vec4(aPos, 0.0, 1.0);
-        }
-        """;
+                                   void main()
+                                   {
+                                       vTexCoord = aTexCoord;
+                                       gl_Position = uProj * uView * uModel * vec4(aPos, 0.0, 1.0);
+                                   }
+                                   """;
 
     private const string FragSrc = """
-        #version 460 core
-        uniform vec4 uColor;
-        uniform vec3 uEmissive;
-        uniform sampler2D uTexture;
-        uniform vec4 uAtlasUv; // (u0, v0, u1, v1), use (-1,-1,-1,-1) = no atlas
+                                   #version 460 core
+                                   uniform vec4 uColor;
+                                   uniform vec3 uEmissive;
+                                   uniform sampler2D uTexture;
+                                   uniform vec4 uAtlasUv; // (u0, v0, u1, v1), use (-1,-1,-1,-1) = no atlas
 
-        in vec2 vTexCoord;
-        out vec4 FragColor;
+                                   in vec2 vTexCoord;
+                                   out vec4 FragColor;
 
-        void main()
-        {
-            vec4 texColor = vec4(1.0);
-            if (uAtlasUv.x >= 0.0)
-            {
-                vec2 atlasTc = vec2(
-                    mix(uAtlasUv.x, uAtlasUv.z, vTexCoord.x),
-                    mix(uAtlasUv.y, uAtlasUv.w, vTexCoord.y)
-                );
-                texColor = texture(uTexture, atlasTc);
-            }
-            vec3 color = uColor.rgb * texColor.rgb + uEmissive;
-            FragColor = vec4(color, uColor.a * texColor.a);
-        }
-        """;
+                                   void main()
+                                   {
+                                       vec4 texColor = vec4(1.0);
+                                       if (uAtlasUv.x >= 0.0)
+                                       {
+                                           vec2 atlasTc = vec2(
+                                               mix(uAtlasUv.x, uAtlasUv.z, vTexCoord.x),
+                                               mix(uAtlasUv.y, uAtlasUv.w, vTexCoord.y)
+                                           );
+                                           texColor = texture(uTexture, atlasTc);
+                                       }
+                                       vec3 color = uColor.rgb * texColor.rgb + uEmissive;
+                                       FragColor = vec4(color, uColor.a * texColor.a);
+                                   }
+                                   """;
 
     public void Initialize()
     {

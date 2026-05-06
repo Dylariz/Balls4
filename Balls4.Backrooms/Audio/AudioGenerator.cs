@@ -34,6 +34,7 @@ internal static class AudioGenerator
             last = (last + coeff * white) / (1f + coeff);
             data[i] = last * 3.5f;
         }
+
         return data;
     }
 
@@ -51,6 +52,7 @@ internal static class AudioGenerator
             hp += highF * (pq - hp);
             noise[i] = pq - hp;
         }
+
         return noise;
     }
 
@@ -65,6 +67,7 @@ internal static class AudioGenerator
             q += f * (p - q);
             noise[i] = q;
         }
+
         return noise;
     }
 
@@ -77,6 +80,7 @@ internal static class AudioGenerator
             float t = (float)i / sampleRate;
             data[i] = MathF.Sin(2f * MathF.PI * freq * t) * MathF.Exp(-decay * t);
         }
+
         return data;
     }
 
@@ -94,6 +98,7 @@ internal static class AudioGenerator
             float amp = decay > 0 ? MathF.Exp(-decay * t) : 1f;
             data[i] = MathF.Sin(phase) * amp * 0.7f;
         }
+
         return data;
     }
 
@@ -108,6 +113,7 @@ internal static class AudioGenerator
             float mod = 0.5f + 0.5f * MathF.Sin(2f * MathF.PI * amFreq * t);
             data[i] = carrier * mod;
         }
+
         return data;
     }
 
@@ -131,16 +137,18 @@ internal static class AudioGenerator
             {
                 float t = pos / lubEnd;
                 sample = MathF.Sin(2f * MathF.PI * 50f * i / sampleRate)
-                    * MathF.Exp(-30f * t) * 0.8f;
+                         * MathF.Exp(-30f * t) * 0.8f;
             }
             else if (pos >= dubStart && pos < dubEnd)
             {
                 float t = (pos - dubStart) / (dubEnd - dubStart);
                 sample = MathF.Sin(2f * MathF.PI * 40f * i / sampleRate)
-                    * MathF.Exp(-35f * t) * 0.6f;
+                         * MathF.Exp(-35f * t) * 0.6f;
             }
+
             data[i] = sample;
         }
+
         return data;
     }
 
@@ -156,6 +164,7 @@ internal static class AudioGenerator
             float sb = i < b.Length ? b[i] * gainB : 0f;
             result[i] = sa + sb;
         }
+
         return result;
     }
 
@@ -167,6 +176,7 @@ internal static class AudioGenerator
             float env = i < envelope.Length ? envelope[i] : 0f;
             result[i] = signal[i] * env;
         }
+
         return result;
     }
 
@@ -188,6 +198,7 @@ internal static class AudioGenerator
             float att = t < attack ? t / attack : 1f;
             env[i] = att * MathF.Exp(-rate * t);
         }
+
         return env;
     }
 
@@ -201,6 +212,7 @@ internal static class AudioGenerator
             float att = t < attack ? t / attack : 1f;
             env[i] = att * MathF.Exp(-decayRate * (t - Math.Min(t, attack)));
         }
+
         return env;
     }
 
@@ -215,6 +227,7 @@ internal static class AudioGenerator
             float fo = t > duration - fadeOut ? (duration - t) / fadeOut : 1f;
             env[i] = fi * fo;
         }
+
         return env;
     }
 
@@ -230,6 +243,7 @@ internal static class AudioGenerator
             q += f * (p - q);
             result[i] = q;
         }
+
         return result;
     }
 
@@ -245,6 +259,7 @@ internal static class AudioGenerator
             int dstIdx = a.Length - overlapSamples + i;
             result[dstIdx] = a[a.Length - overlapSamples + i] * (1f - t) + b[i] * t;
         }
+
         Array.Copy(b, overlapSamples, result, a.Length, b.Length - overlapSamples);
         return result;
     }
@@ -258,6 +273,7 @@ internal static class AudioGenerator
             float t = (float)i / fadeSamples;
             signal[signal.Length - fadeSamples + i] *= 1f - t;
         }
+
         return signal;
     }
 
@@ -272,6 +288,7 @@ internal static class AudioGenerator
             float fromStart = signal[i];
             signal[signal.Length - crossfadeSamples + i] = fromEnd * (1f - t) + fromStart * t;
         }
+
         return signal;
     }
 
@@ -327,7 +344,7 @@ internal static class AudioGenerator
         return CreateBuffer(combined);
     }
 
-    /// <summary>Катание мяча (петля 3с): ровное тихое шуршание тряпок. Бесшовный луп.</summary>
+    /// <summary>Катание мяча (петля 3с): ровное тихое шуршание. Бесшовный луп.</summary>
     public static int GenerateRollingBuffer(int variant)
     {
         int seed = 300 + variant * 17;
@@ -338,7 +355,7 @@ internal static class AudioGenerator
         mix = LowpassFilter(mix, SampleRate, 400f);
         for (int i = 0; i < mix.Length; i++)
             mix[i] *= 0.5f;
-        mix = LoopSeam(mix);
+        mix = LoopSeam(mix, 4000);
         return CreateBuffer(mix);
     }
 
@@ -347,17 +364,18 @@ internal static class AudioGenerator
     /// <summary>Близость сущности: низкий гул + коричневый шум, AM.</summary>
     public static int GenerateProximityHumBuffer()
     {
-        float dur = 3f;
+        float dur = 5f;
         var sine = SineDecay(SampleRate, 40f, dur, 0f);
         var brown = BrownNoise(SampleRate, dur, 0.015f, 42);
         var mix = Mix(sine, 0.3f, brown, 0.7f);
         for (int i = 0; i < mix.Length; i++)
         {
             float t = (float)i / SampleRate;
-            mix[i] *= 0.7f + 0.3f * MathF.Sin(2f * MathF.PI * 0.3f * t);
+            mix[i] *= 0.7f + 0.3f * MathF.Sin(2f * MathF.PI * 1f * t / dur);
         }
+
         mix = LowpassFilter(mix, SampleRate, 150f);
-        mix = LoopSeam(mix);
+        mix = LoopSeam(mix, 4000);
         return CreateBuffer(mix);
     }
 
@@ -366,7 +384,7 @@ internal static class AudioGenerator
     {
         var hb = HeartbeatCycle(SampleRate, 60f, 4f);
         hb = LowpassFilter(hb, SampleRate, 120f);
-        hb = LoopSeam(hb);
+        hb = LoopSeam(hb, 4000);
         return CreateBuffer(hb);
     }
 
@@ -390,6 +408,7 @@ internal static class AudioGenerator
             float frac = srcIdx - idx0;
             pitched[i] = noise[idx0] * (1f - frac) + noise[idx1] * frac;
         }
+
         pitched = TailFade(pitched, SampleRate, 0.05f);
         return CreateBuffer(pitched);
     }
@@ -397,21 +416,19 @@ internal static class AudioGenerator
     /// <summary>Дрон заряда: нарастающий гул при Charging.</summary>
     public static int GenerateChargingDroneBuffer()
     {
-        float dur = 3f;
-        var sweep = FreqSweep(SampleRate, 80f, 200f, dur);
+        float dur = 5f;
         var brown = BrownNoise(SampleRate, dur, 0.025f, 77);
-        var mix = Mix(sweep, 0.5f, brown, 0.3f);
-
-        var result = new float[mix.Length];
+        var low = SineDecay(SampleRate, 90f, dur, 0f);
+        var mix = Mix(brown, 0.4f, low, 0.35f);
         for (int i = 0; i < mix.Length; i++)
         {
             float t = (float)i / SampleRate;
-            float progress = t / dur;
-            result[i] = mix[i] * (0.3f + 0.7f * progress * progress);
+            mix[i] *= 0.7f + 0.3f * MathF.Sin(2f * MathF.PI * 1f * t / dur);
         }
-        result = LowpassFilter(result, SampleRate, 250f);
-        result = LoopSeam(result);
-        return CreateBuffer(result);
+
+        mix = LowpassFilter(mix, SampleRate, 250f);
+        mix = LoopSeam(mix, 4000);
+        return CreateBuffer(mix);
     }
 
     /// <summary>Jumpscare sting: низкий хаотичный вой, только нарастание, обрыв при exit. +50% громкости.</summary>
@@ -440,7 +457,7 @@ internal static class AudioGenerator
             float t = (float)i / SampleRate;
             float ramp = t < 0.01f ? t / 0.01f : 1f;
             float mod = 0.5f + 0.3f * MathF.Sin(2f * MathF.PI * 8f * t)
-                + 0.2f * MathF.Sin(2f * MathF.PI * 15.3f * t);
+                             + 0.2f * MathF.Sin(2f * MathF.PI * 15.3f * t);
             result[i] += growlNoise[i] * mod * ramp * 0.75f;
         }
 
@@ -490,7 +507,7 @@ internal static class AudioGenerator
 
     // ── Составные звуки: окружение ───────────────────────────────────────
 
-    /// <summary>Гул лампы: 60Hz гудение с AM-мерцанием. Петля 3с.</summary>
+    /// <summary>Гул лампы: 30Hz гудение с AM-мерцанием. Петля 3с.</summary>
     public static int GenerateLampHumBuffer()
     {
         float dur = 3f;
@@ -499,12 +516,13 @@ internal static class AudioGenerator
         {
             float t = (float)i / SampleRate;
             float carrier = MathF.Sin(2f * MathF.PI * 30f * t);
-            float flicker = 0.5f + 0.3f * MathF.Sin(2f * MathF.PI * 0.7f * t)
-                + 0.2f * MathF.Sin(2f * MathF.PI * 3.1f * t);
+            float flicker = 0.5f + 0.3f * MathF.Sin(2f * MathF.PI * 2f / dur * t)
+                                 + 0.2f * MathF.Sin(2f * MathF.PI * 7f / dur * t);
             data[i] = carrier * flicker * 0.15f;
         }
+
         data = LowpassFilter(data, SampleRate, 200f);
-        data = LoopSeam(data);
+        data = LoopSeam(data, 3000);
         return CreateBuffer(data);
     }
 
@@ -586,45 +604,47 @@ internal static class AudioGenerator
 
     // ── Амбиент ──────────────────────────────────────────────────────────
 
-    /// <summary>Амбиентный дрон: глубокий гул Backrooms. Петля 6с.</summary>
+    /// <summary>Амбиентный дрон: глубокий гул Backrooms. Петля 5с.</summary>
     public static int GenerateAmbientDroneBuffer(int variant)
     {
         int seed = 900 + variant * 7;
-        float dur = 6f;
+        float dur = 5f;
         var brown = BrownNoise(SampleRate, dur, 0.015f, seed);
         var low = SineDecay(SampleRate, 35f + variant * 5f, dur, 0f);
         var mid = SineDecay(SampleRate, 70f + variant * 3f, dur, 0f);
         var mix = Mix(brown, 0.6f, low, 0.25f);
         mix = Mix(mix, 1f, mid, 0.1f);
+        // AM с периодом кратным dur → бесшовный луп
         for (int i = 0; i < mix.Length; i++)
         {
             float t = (float)i / SampleRate;
-            mix[i] *= 0.7f + 0.3f * MathF.Sin(2f * MathF.PI * 0.12f * t);
+            mix[i] *= 0.7f + 0.3f * MathF.Sin(2f * MathF.PI * 1f * t / dur);
         }
+
         mix = LowpassFilter(mix, SampleRate, 180f);
-        mix = LoopSeam(mix);
+        mix = LoopSeam(mix, 4000);
         return CreateBuffer(mix);
     }
 
-    /// <summary>Стук из-за стены: 2–4 глухих удара с паузами.</summary>
+    /// <summary>Стук в дверь: 2–4 глухих удара разной силы.</summary>
     public static int GenerateWallKnockBuffer(int variant)
     {
         int seed = 950 + variant * 19;
         int knockCount = 2 + variant % 3;
-        float knockDur = 0.08f;
-        float pauseDur = 0.25f + variant * 0.05f;
+        float knockDur = 0.04f;
+        float pauseDur = 0.15f + variant * 0.03f;
         float[] result = [];
 
         var rng = new Random(seed);
         for (int k = 0; k < knockCount; k++)
         {
-            float freq = 70f + rng.NextSingle() * 20f;
-            var thud = SineDecay(SampleRate, freq, knockDur, 30f);
-            var brown = BrownNoise(SampleRate, knockDur, 0.05f, seed + k);
-            var mix = Mix(thud, 0.45f, brown, 0.45f);
-            var env = ExpDecay(SampleRate, knockDur, 35f, 0.002f);
+            float force = 0.55f + rng.NextSingle() * 0.45f;
+            var thud = SineDecay(SampleRate, 80f, knockDur, 60f);
+            var body = BrownNoise(SampleRate, knockDur, 0.06f, seed + k);
+            var mix = Mix(thud, 0.3f * force, body, 0.5f * force);
+            var env = ExpDecay(SampleRate, knockDur, 50f, 0.001f);
             mix = ApplyEnvelope(mix, env);
-            mix = LowpassFilter(mix, SampleRate, 500f);
+            mix = LowpassFilter(mix, SampleRate, 350f);
             mix = TailFade(mix, SampleRate);
 
             if (k > 0)
@@ -634,7 +654,7 @@ internal static class AudioGenerator
             }
             result = Concat(result, mix);
         }
-        result = TailFade(result, SampleRate, 0.02f);
+        result = TailFade(result, SampleRate, 0.005f);
         return CreateBuffer(result);
     }
 }

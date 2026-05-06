@@ -93,6 +93,7 @@ internal sealed class AudioEngine : IDisposable
                 return _sources[i];
             }
         }
+
         // Steal finished oneshot
         for (int i = ReservedCount; i < MaxSources; i++)
         {
@@ -103,6 +104,7 @@ internal sealed class AudioEngine : IDisposable
                 return _sources[i];
             }
         }
+
         return 0;
     }
 
@@ -162,6 +164,7 @@ internal sealed class AudioEngine : IDisposable
             AL.Source(src, ALSourcef.MaxDistance, 1f);
             AL.Source(src, ALSourcef.RolloffFactor, 0f);
         }
+
         AL.Source(src, ALSourcef.Gain, gain * MasterGain);
         AL.Source(src, ALSourcef.Pitch, pitch);
         AL.SourcePlay(src);
@@ -195,6 +198,7 @@ internal sealed class AudioEngine : IDisposable
             AL.Source(src, ALSourcef.MaxDistance, 1f);
             AL.Source(src, ALSourcef.RolloffFactor, 0f);
         }
+
         AL.Source(src, ALSourcef.Gain, gain * MasterGain);
         AL.Source(src, ALSourceb.Looping, true);
         AL.SourcePlay(src);
@@ -251,6 +255,7 @@ internal sealed class AudioEngine : IDisposable
             AL.SourceStop(_sources[i]);
             AL.DeleteSource(_sources[i]);
         }
+
         ALC.MakeContextCurrent(ALContext.Null);
         ALC.DestroyContext(_context);
         ALC.CloseDevice(_device);

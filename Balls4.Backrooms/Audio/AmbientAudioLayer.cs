@@ -1,8 +1,10 @@
+using Balls4.Backrooms.Rendering;
+
 namespace Balls4.Backrooms.Audio;
 
 /// <summary>
-/// Амбиентный слой: фоновый дрон Backrooms + редкие стингеры.
-/// Дрон — non-spatial ("в голове"), стингеры — spatial (откуда-то издалека).
+/// Амбиентный слой: фоновый дрон Backrooms + редкие стуки в стену.
+/// Дрон — non-spatial ("в голове"), стуки — spatial (от ближайшей стены).
 /// </summary>
 internal sealed class AmbientAudioLayer
 {
@@ -44,7 +46,7 @@ internal sealed class AmbientAudioLayer
         _droneVolume = _targetDroneVolume;
     }
 
-    public void Update(float dt, float horrorProximity)
+    public void Update(float dt, float horrorProximity, BackroomsLevel level, float camX, float camY, float camZ)
     {
         if (!_engine.Initialized) return;
 
@@ -54,21 +56,20 @@ internal sealed class AmbientAudioLayer
         if (_droneActive)
             _engine.SetSourceGain(AudioEngine.SrcAmbientDrone, _droneVolume);
 
-        // Редкие стуки из-за стены — spatial
+        // Редкие стуки из-за стены — spatial от ближайшей стены
         _wallKnockTimer -= dt;
-        if (_wallKnockTimer <= 0f && horrorProximity < 0.1f)
+        if (_wallKnockTimer <= 0f)
         {
-            PlayWallKnock();
+            PlayWallKnock(level, camX, camY, camZ);
             ScheduleNextWallKnock();
         }
     }
 
-    private void PlayWallKnock()
+    private void PlayWallKnock(BackroomsLevel level, float camX, float camY, float camZ)
     {
         int variant = Random.Shared.Next(_wallKnockBuffers.Length);
-        float dx = (Random.Shared.NextSingle() - 0.5f) * 20f;
-        float dz = (Random.Shared.NextSingle() - 0.5f) * 20f;
-        _engine.PlayOneShot(_wallKnockBuffers[variant], dx, 0, dz, 0.25f, 1f, spatial: true);
+        var (wx, wy, wz) = level.Api.FindNearestWallPoint(camX, camY, camZ);
+        _engine.PlayOneShot(_wallKnockBuffers[variant], wx, wy, wz, 0.5f, 1f, spatial: true);
     }
 
     private void ScheduleNextWallKnock()

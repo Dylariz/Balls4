@@ -73,7 +73,7 @@ internal sealed class HorrorScene
 
     // Кэш позиций ламп — избегаем двойного вызова GetLightPositions() и аллокаций
     private float[] _cachedLightPositions = [];
-	
+
     // ── Инициализация ─────────────────────────────────────────────────────────
 
     public void Initialize()
@@ -86,13 +86,12 @@ internal sealed class HorrorScene
         _entityShader.Initialize();
         _particleShader.Initialize();
         _overlayShader.Initialize();
-    _flatColorShader.Initialize();
+        _flatColorShader.Initialize();
         _ballRdr.SetShader(_ballShader);
-        _ballRdr.SetFlatColorShader(_flatColorShader);
         _spawner.SetEntityShader(_entityShader);
         _spawner.SetParticleShader(_particleShader);
         _spawner.SetOverlayShader(_overlayShader);
-    _spawner.SetFlatColorShader(_flatColorShader);
+        _spawner.SetFlatColorShader(_flatColorShader);
         LoadTextures();
         WireCollisions();
         LoadModel();
@@ -170,7 +169,7 @@ internal sealed class HorrorScene
             _audio.ReclaimFinishedOneShots();
             _ballAudio.Update(dt, _ball);
             _horrorAudio.Update(dt, _spawner, _camera, _ball);
-            _ambientAudio.Update(dt, _spawner.EntityProximity);
+            _ambientAudio.Update(dt, _spawner.EntityProximity, _level, _camera.EyeX, _camera.EyeY, _camera.EyeZ);
             _envAudio.Update(dt, _level, _camera.EyeX, _camera.EyeY, _camera.EyeZ);
             if (_time < dt * 2f)
                 _ambientAudio.StartDrone();
@@ -269,14 +268,14 @@ internal sealed class HorrorScene
         _level.DrawLights(ref _projMatrix, ref _viewMatrix);
 
         GL.Disable(EnableCap.CullFace);
- _ballRdr.Draw(_ball, ref _projMatrix, ref _viewMatrix,
- _cachedLightPositions, _camera.EyeX, _camera.EyeY, _camera.EyeZ);
- GL.Enable(EnableCap.CullFace);
+        _ballRdr.Draw(_ball, ref _projMatrix, ref _viewMatrix,
+            _cachedLightPositions, _camera.EyeX, _camera.EyeY, _camera.EyeZ);
+        GL.Enable(EnableCap.CullFace);
 
- GL.Enable(EnableCap.Blend);
+        GL.Enable(EnableCap.Blend);
         GL.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
         _spawner.Draw(_time, _camera.EyeX, _camera.EyeZ,
-			ref _projMatrix, ref _viewMatrix, _cachedLightPositions);
+            ref _projMatrix, ref _viewMatrix, _cachedLightPositions);
         GL.Disable(EnableCap.Blend);
 
         // ── Pass 2: постпроцесс на экран ────────────────────────────
@@ -364,6 +363,7 @@ internal sealed class HorrorScene
             GL.DeleteTexture(_fboColorTexture);
             GL.DeleteRenderbuffer(_fboDepthRb);
         }
+
         CreateFBO(w, h);
     }
 
